@@ -3,6 +3,7 @@ from PyQt6.QtCore import QEasingCurve, QPointF, QRectF, QSize, Qt, QVariantAnima
 from PyQt6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 from PyQt6.QtWidgets import QAbstractButton, QWidget
 from .util import clamp, mix
+from .styles import tone
 
 
 ACCENT, ACCENT2 = (76, 201, 255), (128, 140, 255)          # the accent runs from cyan to periwinkle
@@ -66,8 +67,9 @@ class Toggle(QAbstractButton):
                 p.drawRoundedRect(track.adjusted(-k, -k, k, k), r + k, r + k)
         g = QLinearGradient(track.left(), 0, track.right(), 0)
         hov = 10 if self.underMouse() else 0
-        g.setColorAt(0, mix((58 + hov, 61 + hov, 72 + hov), ACCENT, t))
-        g.setColorAt(1, mix((58 + hov, 61 + hov, 72 + hov), ACCENT2, t))
+        off = tone((58 + hov, 61 + hov, 72 + hov), (196 - hov, 200 - hov, 208 - hov))
+        g.setColorAt(0, mix(off, ACCENT, t))
+        g.setColorAt(1, mix(off, ACCENT2, t))
         p.setBrush(g)
         p.drawRoundedRect(track, r, r)
         p.setBrush(Qt.BrushStyle.NoBrush)                               # thin inner edge for depth
@@ -174,7 +176,7 @@ class Segmented(QWidget):
         p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing)
         w, h, sw = self.width(), self.height(), self.seg_w()
         body = QRectF(0.5, 0.5, w - 1, h - 1)
-        p.setBrush(QColor(33, 35, 42)); p.setPen(QPen(QColor(61, 64, 74), 1))
+        p.setBrush(QColor(*tone((33, 35, 42), (255, 255, 255)))); p.setPen(QPen(QColor(*tone((61, 64, 74), (200, 204, 212))), 1))
         p.drawRoundedRect(body, h / 2 - 0.5, h / 2 - 0.5)
         pill = QRectF(4 + self._x * sw, 3.5, sw, h - 7)
         g = QLinearGradient(pill.left(), 0, pill.right(), 0)
@@ -185,7 +187,7 @@ class Segmented(QWidget):
         f = self.font(); p.setFont(f)
         for i, (_, text) in enumerate(self.options):
             k = max(0.0, 1.0 - abs(i - self._x))                       # 1 under the pill, 0 away from it
-            base = (205, 210, 220) if i == self.hover else (150, 156, 169)
+            base = tone((205, 210, 220), (30, 33, 40)) if i == self.hover else tone((150, 156, 169), (90, 96, 108))
             p.setPen(mix(base, (8, 28, 38), k))
             p.drawText(QRectF(4 + i * sw, 0, sw, h), int(Qt.AlignmentFlag.AlignCenter), text)
         if self.hasFocus():

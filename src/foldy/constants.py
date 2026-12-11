@@ -2,7 +2,7 @@
 import os
 
 
-APP, VERSION = "Foldy", "1.4.0"
+APP, VERSION = "Foldy", "1.5.0"
 
 
 AUTHOR, GITHUB = "vinchezko", "https://github.com/vinchezko"
@@ -33,6 +33,13 @@ DETACHED, NO_WINDOW = 0x00000008 | 0x08000000, 0x08000000
 
 
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+
+
+CTX_KEYS = ((r"Software\Classes\Directory\shell\FoldyPin", "%1"),             # Explorer right-click "Pin as Foldy stack":
+            (r"Software\Classes\Directory\Background\shell\FoldyPin", "%V"))  # on a folder / inside a folder's empty space
+
+
+GRID_COLS, GRID_LABEL = 4, 36                  # columns of the grid view / room kept under a row for its names
 
 
 WIN_W = 1000                                   # fixed overlay width (never reallocated per open)

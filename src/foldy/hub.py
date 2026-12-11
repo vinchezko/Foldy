@@ -10,14 +10,10 @@ from .dragwatch import DragWatch
 from .fan import FanOverlay
 from .render import _label_cache, entries_for, glass_label, icon_pixmap
 from .settings import RUNTIME, S, load_settings, log, save_settings, settings_file
-from .settings_window import SettingsWindow
-from .smartdialog import SmartDialog
-from .shortcuts import (folder_id, icons_dir, lnk_desc, make_icon, make_shortcut, migrate_shortcut, pick_folder,
-                        pin_to_taskbar, purge_icons, set_link_icon, stack_style, warm_imports)
-from .uninstaller import UninstallConfirm, uninstall_steps
-from .update_window import UpdatePrompt
-from .widgets import StepWindow
-from .winutil import (_BTN_CACHE, asset, bring_to_front, data_dir, docs_path, enum_taskbar_buttons, key_down, locate_button,
+from .styles import themed
+from .shortcuts import (folder_id, icons_dir, lnk_desc, make_icon, make_shortcut, migrate_shortcut, move_shortcut_folder,
+                        pick_folder, pin_to_taskbar, purge_icons, set_link_icon, stack_style, warm_imports)
+from .winutil import (_BTN_CACHE, asset, bring_to_front, data_dir, default_shortcuts_dir, docs_path, enum_taskbar_buttons, key_down, locate_button,
                       open_path, pick_button, pinned_dir, set_autostart, start_click_tracker, taskbar_rect)
 
 
@@ -42,6 +38,7 @@ class Bridge(QObject):
     dropped = pyqtSignal(str, str, int, str)     # files dropped on a button: verb, folder, how many were done, error
     listed = pyqtSignal(str)                     # a stack's folder was listed in the background and is ready to be warmed
     styled = pyqtSignal(str, int, bool, str)     # a stack's icon was restyled: folder, taskbar pins changed, taskbar refreshed?, error
+    moved = pyqtSignal(str, int, str)            # the shortcuts folder moved: new setting, shortcuts moved, error
 
 
 class Hub:
@@ -57,6 +54,7 @@ class Hub:
         self.confirm_win = self.progress_win = None
         self.bridge = Bridge()
         self.bridge.done.connect(self.on_done)
+        self.bridge.moved.connect(self.on_moved)
         self.bridge.stacks.connect(self.on_stacks)
         self.bridge.checked.connect(self.on_checked)
         self.bridge.dropped.connect(self.on_dropped)
@@ -76,11 +74,11 @@ class Hub:
         m = QMenu()
         m.setWindowFlags(m.windowFlags() | Qt.WindowType.FramelessWindowHint | Qt.WindowType.NoDropShadowWindowHint)
         m.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-        m.setStyleSheet("""
+        m.setStyleSheet(themed("""
             QMenu{background:rgba(40,41,46,245);border:1px solid rgba(255,255,255,40);border-radius:10px;padding:6px;}
             QMenu::item{color:#f2f2f4;padding:8px 26px 8px 16px;border-radius:6px;font:13px 'Segoe UI Variable Text','Segoe UI';}
             QMenu::item:selected{background:rgba(255,255,255,28);}
-            QMenu::separator{height:1px;background:rgba(255,255,255,30);margin:5px 8px;}""")
+            QMenu::separator{height:1px;background:rgba(255,255,255,30);margin:5px 8px;}"""))
         self.act_update = m.addAction("", self.begin_update)             # appears only when an update is waiting
         self.act_update.setVisible(False)
         m.addAction("Settings…", self.open_settings)
@@ -132,7 +130,7 @@ class Hub:
             try:
                 self.handle(json.loads(line))
             except Exception:
-                pass
+                log(f"ipc: could not handle {line[:200]!r}", exc=True)
 
     def handle(self, msg):
         cmd = msg.get("cmd")
@@ -146,6 +144,14 @@ class Hub:
             return self.add_folder()
         if cmd == "smart":
             return self.add_smart()
+        if cmd == "pin":                                             # Explorer right-click: Pin as Foldy stack
+            d = os.path.normpath(msg.get("folder") or "")
+            if not os.path.isdir(d):
+                return self.note(f"“{d}” is not a folder.")
+            if folder_id(d) in self.stack_ids():
+                return self.note(f"“{os.path.basename(d.rstrip(chr(92) + '/')) or d}” is already a stack.")
+            self.first_run = False
+            return self.pin_folder(d)
         if cmd == "home":
             return self.add_folder() if self.first_run else self.open_settings()
         f = msg.get("folder")
@@ -249,6 +255,7 @@ class Hub:
 
     def prebuild_settings(self):
         if self.settings_win is None and not RUNTIME["uninstalling"]:
+            from .settings_window import SettingsWindow                # loaded on first open: a faster start-up
             self.settings_win = SettingsWindow(self)                 # non-modal: a modal window would block the fan
             if self.update_info:
                 self.settings_win.set_update(self.update_info)
@@ -298,7 +305,7 @@ class Hub:
                             try:
                                 migrate_shortcut(path, fast)
                             except Exception:
-                                pass
+                                log(f"migrate: {path}", exc=True)
             finally:
                 pythoncom.CoUninitialize()
         except Exception:
@@ -328,7 +335,7 @@ class Hub:
         try:
             entries_for(folder, S["sort"])                           # (fills the cache; the folder may hold thousands of files)
         except Exception:
-            pass
+            log(f"list: {folder}", exc=True)
         self.bridge.listed.emit(folder)
 
     def _warm_items(self, folder):
@@ -341,7 +348,7 @@ class Hub:
                 glass_label(name, dpr)
             glass_label("Open in Explorer  ↗", dpr)
         except Exception:
-            pass
+            log("warm-up failed", exc=True)
         QTimer.singleShot(60, self._warm_next)
 
     def refresh_smart_stacks(self):
@@ -396,6 +403,7 @@ class Hub:
         if self.update_prompt is not None and self.update_prompt.isVisible():
             self.update_prompt.raise_()
             return
+        from .update_window import UpdatePrompt
         p = self.update_prompt = UpdatePrompt(self.update_info, can_install=bool(getattr(sys, "frozen", False)))
         p.now.connect(self.begin_update)                             # 'Later' needs no handler: the update button stays in Settings
         p.show(); p.raise_(); p.activateWindow()
@@ -424,6 +432,7 @@ class Hub:
 
         steps = [(f"Downloading Foldy v{info['version']}", 8, download), ("Checking the download", 1, verify),
                  ("Starting the installer", 1, hand_over)]
+        from .widgets import StepWindow
         self.update_win = StepWindow(f"Updating Foldy to v{info['version']}", [s[0] for s in steps], accent=(61, 220, 151),
                                      stop_on_error=True, done_title="Almost there", done_sub="Foldy is restarting as the new version…")
         self.update_win.show()
@@ -432,6 +441,7 @@ class Hub:
     # ---- uninstall: hold-to-confirm window -> progress window
     def open_uninstall(self):
         if self.confirm_win is None or not self.confirm_win.isVisible():
+            from .uninstaller import UninstallConfirm
             self.confirm_win = UninstallConfirm(self)
         self.confirm_win.show(); self.confirm_win.raise_(); self.confirm_win.activateWindow()
 
@@ -444,6 +454,8 @@ class Hub:
         self.server.close()
         if self.settings_win is not None:
             self.settings_win.hide()
+        from .uninstaller import uninstall_steps
+        from .widgets import StepWindow
         steps = uninstall_steps()
         self.progress_win = StepWindow("Uninstalling Foldy", [s[0] for s in steps], accent=(255, 92, 108),
                                        stop_on_error=False, done_title="Foldy has been uninstalled",
@@ -510,8 +522,8 @@ class Hub:
                 iconstyle.forget(icons_dir(), folder_id(folder))   # ...and its customised look
             except Exception:
                 pass
-            smart_root = os.path.normcase(os.path.join(data_dir(), "Smart"))
-            if render.smart_spec(folder) and os.path.normcase(os.path.abspath(folder)).startswith(smart_root + os.sep):
+            parent = os.path.basename(os.path.dirname(os.path.abspath(folder)))
+            if render.smart_spec(folder) and parent.lower() == "smart":     # only ever Foldy's own Smart\\<rule> folder
                 shutil.rmtree(folder, ignore_errors=True)          # only ever Foldy's own rule folder, never a real one
             if pins:                                               # Windows only forgets a removed pin when Explorer restarts
                 restart_explorer()
@@ -571,9 +583,46 @@ class Hub:
         if self.settings_win is not None:
             self.settings_win.refresh_stacks()
 
+    # ---- move the shortcuts folder (Settings > Stacks): shortcuts and icons move, every pin keeps working
+    def change_shortcuts_dir(self, path):
+        """`path` "" = back to Documents\\Foldy."""
+        setting = os.path.normpath(path) if path else ""
+        old, new = data_dir(), setting or default_shortcuts_dir()
+        if os.path.normcase(os.path.abspath(old)) == os.path.normcase(os.path.abspath(new)):
+            return self.on_moved(setting, 0, "")
+        if os.path.normcase(os.path.abspath(new)).startswith(os.path.normcase(os.path.abspath(os.path.join(old, "Icons"))) + os.sep):
+            return self.note("Pick a folder outside Foldy's Icons folder.")
+        self.status("Moving the shortcuts…")
+        threading.Thread(target=self._move_worker, args=(old, new, setting), daemon=True).start()
+
+    def _move_worker(self, old, new, setting):
+        n, err = 0, ""
+        try:
+            import pythoncom
+            pythoncom.CoInitialize()
+            try:
+                n = move_shortcut_folder(old, new)
+            finally:
+                pythoncom.CoUninitialize()
+        except Exception:
+            log("move shortcuts folder failed", exc=True)
+            err = traceback.format_exc().strip().splitlines()[-1]
+        self.bridge.moved.emit(setting, n, err)
+
+    def on_moved(self, setting, n, err):
+        if err:
+            self.status(f"Couldn't move the shortcuts: {err}")
+        else:
+            S["shortcuts_dir"] = setting
+            save_settings()
+            self.status(f"Shortcuts folder: {data_dir()}" + (f" ({n} shortcut{'s' if n != 1 else ''} moved)" if n else ""))
+        if self.settings_win is not None:
+            self.settings_win.show_shortcuts_dir()
+
     # ---- smart stacks: a small folder holding a rule; everything else (pinning, icon, opening) works like any stack
     def add_smart(self):
         if self.smart_win is None or not self.smart_win.isVisible():
+            from .smartdialog import SmartDialog
             self.smart_win = SmartDialog()
             self.smart_win.created.connect(self.create_smart)
         w = self.smart_win
@@ -626,8 +675,8 @@ class Hub:
             if self.settings_win is not None:
                 self.settings_win.refresh_stacks()
         elif lnk:
-            subprocess.Popen(["explorer", "/select,", lnk])
-            msg = "Windows doesn't allow apps to pin automatically any more. Drag the selected shortcut onto your taskbar (or right-click it → Show more options → Pin to taskbar)."
+            subprocess.Popen(["explorer", "/select,", lnk])          # the shortcuts folder, with the new shortcut selected
+            msg = f"Windows doesn't let apps pin by themselves. In the folder that opened, right-click “{name}” → Show more options → Pin to taskbar (or drag it onto the taskbar)."
         else:
             msg = f"Couldn't add “{name}”: {err or 'unknown error'} (details: %APPDATA%\\Foldy\\foldy.log)"
         self.status(msg)
@@ -638,7 +687,7 @@ def run(msg):
     def _hook(et, ev, tb):                                        # PyQt aborts the whole process on an unhandled error in a slot/event:
         log("".join(traceback.format_exception(et, ev, tb)))      # log it instead, so one bug never takes Foldy down
     sys.excepthook = _hook
-    log(f"Foldy {VERSION} starting (build: v1.4.0)")
+    log(f"Foldy {VERSION} starting")
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)                             # tray app: closing settings must not quit
     app.setApplicationName(APP)

@@ -8,8 +8,19 @@
 <meta name="theme-color" content="#0b0c10">
 <meta property="og:title" content="Foldy · fan stacks for the Windows taskbar">
 <meta property="og:description" content="Pin any folder to the taskbar. Click it and its contents fan out above the button.">
-<meta property="og:image" content="assets/preview.png">
+<meta property="og:image" content="https://vinchezko.github.io/Foldy/assets/preview.png">
 <meta property="og:type" content="website">
+<meta property="og:url" content="https://vinchezko.github.io/Foldy/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://vinchezko.github.io/Foldy/assets/preview.png">
+<link rel="canonical" href="https://vinchezko.github.io/Foldy/">
+<meta name="keywords" content="Windows taskbar, folder stacks, macOS stacks for Windows, taskbar folders, dock folders, Windows 11, Windows 10, open source">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Foldy","operatingSystem":"Windows 10, Windows 11",
+ "applicationCategory":"UtilitiesApplication","softwareVersion":"1.5.0","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},
+ "description":"Pin any folder to the Windows taskbar. Click it and its contents fan out above the button, like macOS stacks.",
+ "downloadUrl":"https://github.com/vinchezko/Foldy/releases/latest/download/Foldy.exe","license":"https://opensource.org/licenses/MIT"}
+</script>
 <link rel="icon" href="assets/foldy.png">
 <link rel="stylesheet" href="css/style.css">
 </head>
@@ -94,7 +105,28 @@
     <p class="eyebrow reveal">What it does</p>
     <h2 class="reveal">A better way to reach the folders you use every day.</h2>
 
-    <div class="sub-head reveal"><span class="badge">New in 1.4</span><h3>Make every stack yours. And keep huge folders smooth.</h3></div>
+    <div class="sub-head reveal"><span class="badge">New in 1.5</span><h3>A grid, a light theme, and every monitor.</h3></div>
+    <div class="spot">
+      <article class="spot-card reveal">
+        <div class="spot-copy"><h3>Grid view</h3><p>Small folders fan out as an arc; big ones open as tidy rows of icons above the button. That's <i>Layout → Auto</i>, and <i>Grid from</i> sets where it switches (16 items by default). Hover an icon to see its name; the wheel scrolls a row at a time.</p></div>
+        <div class="mini-keys" aria-hidden="true"><div class="keys"><kbd>Auto</kbd><kbd>Arc</kbd><kbd>Grid</kbd></div></div>
+      </article>
+      <article class="spot-card reveal">
+        <div class="spot-copy"><h3>Light theme</h3><p>Settings and every Foldy window now follow your Windows light or dark mode, or pick one yourself in <i>Settings → Appearance → Theme</i>.</p></div>
+        <div class="mini-keys" aria-hidden="true"><div class="keys"><kbd>Auto</kbd><kbd>Dark</kbd><kbd>Light</kbd></div></div>
+      </article>
+      <article class="spot-card reveal">
+        <div class="spot-copy"><h3>Pin from Explorer</h3><p>Right-click any folder (or the empty space inside one) and choose <b>Pin as Foldy stack</b>. On Windows 11 it's under <i>Show more options</i>.</p></div>
+        <div class="mini-keys" aria-hidden="true"><div class="keys"><kbd>Right-click</kbd><span>→ Pin as Foldy stack</span></div></div>
+      </article>
+      <article class="spot-card reveal">
+        <div class="spot-copy"><h3>Every monitor, your own folder</h3><p>Stacks pinned to a second monitor's taskbar open right above their button. And the shortcuts folder can live wherever you like: <i>Settings → Stacks → Change…</i> moves it, and your pinned buttons keep working.</p></div>
+        <div class="mini-keys" aria-hidden="true"><div class="keys"><span>Shortcuts folder</span><kbd>Change…</kbd></div></div>
+      </article>
+    </div>
+
+    <details class="old-ver reveal">
+      <summary><span class="badge">New in 1.4</span><h3>Make every stack yours. And keep huge folders smooth.</h3></summary>
     <div class="spot">
       <article class="spot-card reveal" id="spot-icons">
         <div class="spot-copy"><h3>Customize every icon</h3><p>A palette button next to the bin on each stack opens the icon editor. Pick a <i>texture</i> (zebra, forest, ocean, galaxy…), a <i>colour</i>, and the <i>text or emoji</i> written on it. A live preview shows the real taskbar icon, and <i>Apply</i> updates it on the taskbar.</p></div>
@@ -114,6 +146,7 @@
         </div>
       </article>
     </div>
+    </details>
 
     <details class="old-ver reveal">
       <summary><span class="badge">New in 1.3</span><h3>Find it, pick it, open it. Without the mouse.</h3></summary>
@@ -194,7 +227,7 @@
           <div class="win-head">
             <img src="assets/foldy.png" alt="" width="34" height="34">
             <div><b>Foldy</b><small>Fan stacks for your taskbar</small></div>
-            <span class="by">v1.4.0 · by <a href="https://github.com/vinchezko" data-owner>vinchezko</a></span>
+            <span class="by">v1.5.0 · by <a href="https://github.com/vinchezko" data-owner>vinchezko</a></span>
           </div>
           <div class="sliders" id="sliders"></div>
           <div class="opts">
@@ -298,18 +331,21 @@
   <div class="wrap narrow">
     <p class="eyebrow reveal">Good to know</p>
     <h2 class="reveal">FAQ</h2>
-    <details class="faq-all reveal">
-      <summary>Frequently asked questions <span class="cnt">9</span></summary>
+    <details class="faq-all reveal" open>
+      <summary>Frequently asked questions <span class="cnt">12</span></summary>
       <div class="faq">
-      <details><summary>What does it need?</summary><p>Windows 10 or 11 (64-bit) with the taskbar at the bottom of your main screen. Normal and auto-hide taskbars both work, at any display scale.</p></details>
-      <details><summary>Does it send anything over the internet?</summary><p>No. Foldy makes no network connections, has no telemetry and no account. Everything stays on your PC.</p></details>
+      <details><summary>What does it need?</summary><p>Windows 10 or 11 (64-bit) with the taskbar at the bottom of the screen, on any monitor. Normal and auto-hide taskbars both work, at any display scale. Side and top taskbars (Windows 10 only) aren't supported yet.</p></details>
+      <details><summary>Does it send anything over the internet?</summary><p>No data about you, ever: no telemetry and no account. The only connection is the update check to GitHub (at start-up and every 6 hours), which you can switch off in Settings.</p></details>
+      <details><summary>The folder didn't pin to the taskbar. What now?</summary><p>Windows 11 doesn't let any app pin by itself. Foldy opens the shortcuts folder with the new shortcut selected: right-click it → <b>Show more options</b> → <b>Pin to taskbar</b>, or drag it onto the taskbar.</p></details>
+      <details><summary>How do I add a folder?</summary><p>Right-click a folder in Explorer → <b>Pin as Foldy stack</b> (on Windows 11 it's under <i>Show more options</i>), or use the tray icon → <b>Add folder…</b>, or Settings → Stacks.</p></details>
+      <details><summary>Can I use a grid instead of the arc?</summary><p>Yes. By default (Layout → <b>Auto</b>) folders with 16 or more items open as a grid; change the number with <b>Grid from</b>, or choose <b>Grid</b> or <b>Arc</b> for every folder in Settings → Appearance.</p></details>
       <details><summary>Why does Windows say "Windows protected your PC"?</summary><p>Foldy is a new, unsigned program, so SmartScreen is cautious about it. Click <b>More info</b>, then <b>Run anyway</b>. The full source code is on GitHub if you want to check it or build it yourself.</p></details>
       <details><summary>Will it touch my files?</summary><p>No. It only reads folder listings to draw the fan. Uninstalling removes Foldy's own shortcuts, settings and program files and never anything of yours.</p></details>
       <details><summary>How do I search a big folder?</summary><p>Open its fan and start typing. The fan narrows to matching names and <kbd>Enter</kbd> opens the best match. <kbd>Esc</kbd> clears the search first; press it again to close the fan. You can turn this off in Settings.</p></details>
       <details><summary>Do I get thumbnails for PDFs and videos?</summary><p>Yes, the same previews Explorer shows. Videos need Windows to be able to decode them, and PDFs need a PDF preview handler (Microsoft Edge and Adobe Acrobat both provide one). Files without a preview keep their normal icon.</p></details>
       <details><summary>What is a smart stack?</summary><p>A stack filled by a rule instead of one folder: for example the files you opened recently, or the 20 newest things in Downloads. Add one from the tray icon or from Settings → <b>Smart stack…</b> and it pins to the taskbar like any other.</p></details>
       <details><summary>Can I change a stack's icon?</summary><p>Yes. In Settings → Stacks press the palette button beside a stack, then choose a texture, a colour and the text or emoji on the icon. Apply updates the taskbar icon (Explorer restarts for a moment so Windows shows it); Reset to default brings the automatic look back.</p></details>
-      <details><summary>Can I change how it looks and feels?</summary><p>Yes: density, animation speed, glass opacity, magnification, arc curve, number of items, sorting and more, each with its own reset button.</p></details>
+      <details><summary>Can I change how it looks and feels?</summary><p>Yes: arc or grid layout, light or dark theme, density, animation speed, glass opacity, magnification, arc curve, number of items, sorting and more, each with its own reset button.</p></details>
     </div>
     </details>
   </div>

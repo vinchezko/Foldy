@@ -8,7 +8,7 @@ from PyQt6.QtWidgets import (QCheckBox, QColorDialog, QDialog, QGridLayout, QHBo
 from . import iconstyle
 from .controls import ACCENT, Segmented
 from .shortcuts import folder_id, stack_style
-from .styles import EDITOR_QSS
+from .styles import EDITOR_QSS, themed, tone
 from .winutil import dark_titlebar
 
 
@@ -40,14 +40,14 @@ class Tile(QWidget):
         p = QPainter(self)
         p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing | QPainter.RenderHint.SmoothPixmapTransform)
         r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
-        p.setPen(QPen(QColor(*ACCENT) if self.on else QColor(47, 50, 59), 2.0 if self.on else 1.0))
-        p.setBrush(QColor(38, 42, 52) if self.on else QColor(35, 37, 45))
+        p.setPen(QPen(QColor(*ACCENT) if self.on else QColor(*tone((47, 50, 59), (205, 209, 217))), 2.0 if self.on else 1.0))
+        p.setBrush(QColor(*tone((38, 42, 52), (225, 240, 250))) if self.on else QColor(*tone((35, 37, 45), (255, 255, 255))))
         p.drawRoundedRect(r, 10, 10)
         if self.pm is not None:
             p.drawPixmap(QRectF((self.width() - 50) / 2, 6, 50, 50), self.pm, QRectF(self.pm.rect()))
         f = QFont(self.font()); f.setPixelSize(11)
         p.setFont(f)
-        p.setPen(QColor(236, 238, 242) if self.on else QColor(160, 166, 178))
+        p.setPen(QColor(*tone((236, 238, 242), (20, 22, 28))) if self.on else QColor(*tone((160, 166, 178), (90, 96, 108))))
         p.drawText(QRectF(0, 56, self.width(), 16), int(Qt.AlignmentFlag.AlignCenter), self.label)
         p.end()
 
@@ -112,7 +112,7 @@ class IconEditor(QDialog):
         self.setWindowTitle("Customize icon")
         if parent is not None:
             self.setWindowIcon(parent.windowIcon())
-        self.setStyleSheet(EDITOR_QSS)
+        self.setStyleSheet(themed(EDITOR_QSS))
         self.setModal(False)
         self.setFixedWidth(600)
         root = QVBoxLayout(self); root.setContentsMargins(24, 20, 24, 18); root.setSpacing(12)

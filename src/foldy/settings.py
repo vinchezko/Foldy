@@ -7,7 +7,8 @@ RUNTIME = {"uninstalling": False}               # set while uninstalling so noth
 
 DEFAULTS = {"density": 1.0, "speed": 1.0, "glass": 0.9, "magnify": 0.45, "curve": 0.75,
             "maxvis": 14, "sort": "newest", "labels": True, "natural": False, "subfolders": True, "autoupdate": True,
-            "dropmode": "smart", "thumbs": True, "typefilter": True}
+            "dropmode": "smart", "thumbs": True, "typefilter": True,
+            "theme": "auto", "layout": "auto", "grid_at": 16, "shortcuts_dir": ""}      # shortcuts_dir "" = Documents\\Foldy
 
 
 S = dict(DEFAULTS)                             # live settings
@@ -21,7 +22,10 @@ def load_settings():
     try:
         with open(settings_file(), encoding="utf-8") as f:
             d = json.load(f)
+    except FileNotFoundError:
+        return
     except Exception:
+        log("settings.json unreadable, using defaults", exc=True)
         return
     for k, v in d.items():
         if k in DEFAULTS:
@@ -42,10 +46,13 @@ def save_settings():
         pass
 
 
-def log(msg):
-    """Append to %APPDATA%\\Foldy\\foldy.log so failures are never silent."""
+def log(msg, exc=False):
+    """Append to %APPDATA%\\Foldy\\foldy.log so failures are never silent. exc=True adds the current traceback."""
     if RUNTIME["uninstalling"]:
         return
+    if exc:
+        import traceback
+        msg += "\n" + traceback.format_exc().rstrip()
     try:
         p = os.path.join(os.path.dirname(settings_file()), "foldy.log")
         os.makedirs(os.path.dirname(p), exist_ok=True)

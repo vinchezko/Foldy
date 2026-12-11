@@ -2,17 +2,43 @@
 
 <h1 align="center">Foldy</h1>
 <p align="center"><b>macOS-style fan stacks for your Windows taskbar.</b><br>
-Pin any folder. Click it. Its contents spring out above the button along a smooth arc.</p>
+Pin any folder. Click it. Its contents spring out above the button.</p>
+
+<p align="center">
+  <a href="https://github.com/vinchezko/Foldy/releases/latest"><img src="https://img.shields.io/github/v/release/vinchezko/Foldy?label=version" alt="Latest version"></a>
+  <a href="https://github.com/vinchezko/Foldy/releases"><img src="https://img.shields.io/github/downloads/vinchezko/Foldy/total" alt="Downloads"></a>
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6" alt="Windows 10 | 11">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
+</p>
 
 <p align="center">
   <a href="https://github.com/vinchezko/Foldy/releases/latest/download/Foldy.exe"><b>⬇ Download Foldy.exe</b></a> ·
-  <a href="https://vinchezko.github.io/Foldy/">Website &amp; live demo</a> ·
-  <a href="https://github.com/vinchezko/Foldy/releases">Releases</a>
+  <a href="https://vinchezko.github.io/Foldy/">Website &amp; live demo</a>
 </p>
 
+<!-- TODO: replace with a 5–8 s GIF of a fan opening (docs/assets/demo.gif) -->
 <p align="center"><img src="docs/assets/preview.png" width="760" alt="Foldy fanning out a folder above its taskbar button"></p>
 
-## Features
+## Get started in 30 seconds
+
+1. Download **[Foldy.exe](https://github.com/vinchezko/Foldy/releases/latest/download/Foldy.exe)** and run it.
+2. Pick a folder. Foldy pins it to your taskbar.
+3. Click the new button. Add more folders any time from the tray icon.
+
+Free, open source, no telemetry. Windows 10 / 11 (64-bit).
+
+## What it does
+
+- **Fan stacks**: click a pinned folder and its files spring out in an arc, with fisheye hover and smooth scrolling.
+- **Drag out**: drag any file from the fan into a browser upload, chat, editor or Explorer.
+- **Drop in**: drag files onto a pinned button and drop them on the fan to move or copy them there.
+- **Type to filter**: just start typing in an open fan; `Enter` opens the top match.
+- **Smart stacks**: *Recent files*, *Newest downloads*, *Recent pictures*, or your own rule.
+- **Custom icons**: give each stack its own colour, texture and emoji.
+- **New in 1.5**: grid view (automatic for big folders), light theme, *Pin as Foldy stack* in Explorer's right-click menu, taskbars on every monitor, and a shortcuts folder you can move.
+
+<details>
+<summary><b>All features</b></summary>
 
 - **Pin as many folders as you like.** Each becomes its own real taskbar button with its own coloured icon.
 - **Opens exactly above the right button.** For a mouse click, Foldy records the click itself and asks Windows (UI Automation) for that button's real
@@ -39,17 +65,7 @@ Pin any folder. Click it. Its contents spring out above the button along a smoot
 - **Clean install and uninstall**, each with a live progress window. Uninstall is a hold-to-confirm ring button.
 - **Private.** No telemetry. The only network request is the update check to `api.github.com` (and only if you leave it on).
 
-## Install
-
-1. Download **`Foldy.exe`** from the [latest release](https://github.com/vinchezko/Foldy/releases/latest) and run it.
-2. An install window shows each step, then a folder picker opens. Pick a folder and Foldy pins it to the taskbar.
-3. Click the new button. Add more folders any time from the tray icon.
-
-Windows may show *"Windows protected your PC"* for a new, unsigned app: click **More info → Run anyway**.
-
-> **Auto-pin note:** Windows has no public API for pinning to the taskbar, so Foldy uses an undocumented route and checks that it worked. If your Windows build blocks it, Foldy opens the shortcut in Explorer: right-click it → *Show more options* → *Pin to taskbar*.
-
-Supported: Windows 10 / 11 (64-bit), taskbar at the bottom of the primary monitor (normal or auto-hide).
+</details>
 
 ## Using it
 
@@ -68,74 +84,32 @@ Supported: Windows 10 / 11 (64-bit), taskbar at the bottom of the primary monito
 | Click the tray icon (or right-click → **Settings…**) | Opens the settings window |
 | Settings → **Uninstall** | Hold the ring button to remove Foldy completely |
 
-## Build from source
+## FAQ
 
-Requires Windows and Python 3.11+.
+**Windows says "Windows protected your PC".**
+Foldy is new and not code-signed yet. Click **More info → Run anyway**. The source is all here, and you can check the file's SHA-256 against the release page.
 
-```bat
-git clone https://github.com/vinchezko/Foldy.git
-cd Foldy
-packaging\build.bat
-```
+**The folder didn't pin to the taskbar.**
+Windows 11 doesn't let any app pin by itself. Foldy opens the shortcuts folder with the new shortcut selected: right-click it → *Show more options* → *Pin to taskbar*, or drag it onto the taskbar.
 
-That installs the dependencies, builds the tiny launcher, then builds the single-file **`dist\Foldy.exe`**
-(`--onefile --noconsole`, icon and version info embedded, launcher included).
+**How do I add a folder?**
+Right-click a folder in Explorer → **Pin as Foldy stack** (on Windows 11 it's under *Show more options*), or use the tray icon → *Add folder…*.
 
-Run from source without building: `pip install PyQt6 pywin32`, then `python src\run_foldy.py`.
+**My taskbar is on a second monitor / on the side.**
+Bottom taskbars work on every monitor. Side and top taskbars (Windows 10 only) aren't supported yet.
 
-### Publishing a release
+**Does it send any data?**
+No. The only network request is the update check to `api.github.com`, which you can switch off in Settings.
 
-Build, then attach `dist\Foldy.exe` to a GitHub release. Keep the file name `Foldy.exe` so the website's download button and the in-app updater work.
+**How do I uninstall it?**
+Settings → **Uninstall** (hold the ring button), or Windows *Apps & features*. Your folders are never touched.
 
-For updates to be offered, tag the release with a version **higher than the one users run** (`v1.3.7` → `v1.4.0`, `v1.4.1`…) and publish it as a normal release (not a draft or pre-release). Bump `VERSION` in `src/foldy/constants.py` and the two numbers in `packaging/version_info.txt` before building. People on v1.0.0 have no updater yet, so they install v1.1.0 or newer once by hand.
+**Something broke / I have an idea.**
+[Open an issue](https://github.com/vinchezko/Foldy/issues) or use *Send feedback* in Settings.
 
-The website's download counter adds up the `.exe` downloads of all releases (it includes updates downloaded by the app).
+## Contributing
 
-## Website
-
-The site in [`docs/`](docs) is plain HTML/CSS/JS with no build step: parallax scrolling, a live port of the fan physics you can play with, a settings replica, install/uninstall demos and a download section.
-
-1. Push the repo to GitHub.
-2. **Settings → Pages → Build and deployment → Deploy from a branch → `main` / `/docs`.**
-3. If your repository isn't `vinchezko/Foldy`, change `REPO` at the top of `docs/js/main.js` (and the `og:image`/links in `docs/index.html` if you like).
-
-## Project layout
-
-```
-src/
-  run_foldy.py          entry script (what PyInstaller bundles)
-  foldy/                the app
-    app.py              Foldy.exe entry: install hand-off, IPC
-    hub.py              resident app: tray, IPC server, fan control, add/pin and uninstall flows
-    fan.py              fan overlay: arc layout, springs, magnification, scrolling
-    ctxmenu.py          the right-click menu of an item
-    smartdialog.py      the "New smart stack" window
-    keyhook.py          keyboard hook that feeds typing to the open fan
-    thumbs.py           background thumbnails (images, videos, PDFs)
-    render.py           cached icons, glass labels, folder listings
-    winutil.py          Windows helpers: taskbar geometry, UI Automation, click tracker
-    dropzone.py         files dropped on a pinned button: move/copy decision and transfer
-    shortcuts.py        shortcut icons, .lnk creation, taskbar pinning, folder picker
-    iconstyle.py        colours, textures and lettering of a stack's icon (drawn in code), saved per stack
-    icon_editor.py      the "Customize icon" window
-    updater.py          GitHub release check, verified download
-    update_window.py    'Update now / Later' window and the drag-to-pin helper
-    controls.py         animated switch and sliding segmented control
-    settings.py, settings_window.py, installer.py, uninstaller.py, widgets.py, styles.py,
-    dropzone.py, ipc.py, constants.py, util.py
-  launcher/launcher.py  tiny stdlib-only launcher that pinned buttons run (built to fsl.exe)
-packaging/              PyInstaller specs, launcher packer, build.bat, version info
-assets/                 app icon (.png / .ico)
-docs/                   the website (GitHub Pages)
-```
-
-## How it works
-
-* Each pinned shortcut carries its own AppUserModelID, so Windows treats every folder as a separate taskbar button.
-* A click runs `fsl.exe`, which hands the click to the resident app over a named pipe. The app has been recording where the mouse button was released (a lightweight 250 Hz sampler that only runs fast while the pointer is near the bottom of the screen), then asks UI Automation for the exact button and the taskbar's real size.
-* Dropping files on a pinned button: Windows launches the shortcut's target with the dropped paths appended to its arguments. `fsl.exe` forwards them (plus the Ctrl/Shift state at that moment) to the resident app, which moves or copies them with the shell's file operation instead of opening the fan. Dropping onto taskbar buttons needs a Windows build that supports it (Windows 10, and Windows 11 22H2 with recent updates or newer).
-* Dragging out of the fan is a normal OLE file drag (`QDrag` with the file's URL), so any app that accepts dropped files accepts it.
-* The fan is a small click-through overlay window: it never takes focus, and clicks pass through to everything except the fan.
+Build instructions, project layout and how it works: see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

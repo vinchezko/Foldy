@@ -17,8 +17,8 @@ def asset(name):
     return os.path.join(base, name) if base else os.path.join(REPO, "assets", name)
 
 
-def docs_path():
-    """Documents\\Foldy (path only - does not create anything)."""
+def default_shortcuts_dir():
+    """Documents\\Foldy, where shortcuts live unless the user picked another folder."""
     try:
         from win32com.shell import shell, shellcon
         docs = shell.SHGetFolderPath(0, shellcon.CSIDL_PERSONAL, 0, 0)
@@ -27,12 +27,19 @@ def docs_path():
     return os.path.join(docs, "Foldy")
 
 
+def docs_path():
+    """The shortcuts folder (path only - does not create anything): Settings > Stacks, or Documents\\Foldy."""
+    from .settings import S
+    return S.get("shortcuts_dir") or default_shortcuts_dir()
+
+
 def data_dir():
-    """Documents\\Foldy - holds every pinned shortcut and its icon."""
+    """The shortcuts folder, created if needed - holds every pinned shortcut and its icon."""
     global _data_dir
-    if _data_dir is None:
-        _data_dir = docs_path()
-        os.makedirs(os.path.join(_data_dir, "Icons"), exist_ok=True)
+    p = docs_path()
+    if _data_dir != p:
+        os.makedirs(os.path.join(p, "Icons"), exist_ok=True)
+        _data_dir = p
     return _data_dir
 
 
@@ -87,8 +94,10 @@ def set_autostart(on, exe=None):
                 winreg.SetValueEx(k, APP, 0, winreg.REG_SZ, f'"{exe or cur}" {args}')
             else:
                 winreg.DeleteValue(k, APP)
-    except Exception:
+    except FileNotFoundError:
         pass
+    except Exception:
+        log("autostart: could not change the Run key", exc=True)
 
 
 def pin_topmost(widget):
@@ -156,7 +165,8 @@ def bring_to_front(widget):
 def dark_titlebar(widget):
     try:
         import ctypes
-        v = ctypes.c_int(1)
+        from .styles import is_light
+        v = ctypes.c_int(0 if is_light() else 1)
         for attr in (20, 19):                                   # DWMWA_USE_IMMERSIVE_DARK_MODE (new / old id)
             ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(int(widget.winId())), attr, ctypes.byref(v), 4)
     except Exception:
@@ -186,21 +196,67 @@ def key_down(vk):
         return False
 
 
-def taskbar_rect():
-    """The taskbar window (l, t, r, b, hwnd) in physical px. The bar is on screen at the moment its button is clicked
+def _monitor(px, py):
+    """(handle, device name, (l, t, r, b)) of the monitor at a physical point (the nearest one if it is off-screen)."""
+    import ctypes
+    from ctypes import wintypes
+
+    class MONITORINFOEXW(ctypes.Structure):
+        _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT),
+                    ("dwFlags", wintypes.DWORD), ("szDevice", wintypes.WCHAR * 32)]
+    u = ctypes.windll.user32
+    u.MonitorFromPoint.restype = ctypes.c_void_p
+    u.MonitorFromPoint.argtypes = [wintypes.POINT, wintypes.DWORD]
+    u.GetMonitorInfoW.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    h = u.MonitorFromPoint(wintypes.POINT(int(px), int(py)), 2)       # MONITOR_DEFAULTTONEAREST
+    mi = MONITORINFOEXW(); mi.cbSize = ctypes.sizeof(mi)
+    u.GetMonitorInfoW(h, ctypes.byref(mi))
+    r = mi.rcMonitor
+    return h, mi.szDevice, (r.left, r.top, r.right, r.bottom)
+
+
+def screen_at_phys(px, py):
+    """(QScreen, its physical rect) for a physical point, so physical px can be turned into Qt's logical px on any monitor."""
+    try:
+        _, name, rect = _monitor(px, py)
+        for s in QApplication.screens():
+            if s.name() == name:
+                return s, rect
+    except Exception:
+        log("screen_at_phys failed", exc=True)
+    s = QApplication.primaryScreen()
+    d = s.devicePixelRatio()
+    return s, (0, 0, int(s.geometry().width() * d), int(s.geometry().height() * d))
+
+
+def taskbar_rect(px=None, py=None):
+    """The taskbar window (l, t, r, b, hwnd) in physical px: the main one, or with a point, the one on that point's
+    monitor (Windows 11 shows a taskbar on every monitor). The bar is on screen at the moment its button is clicked
     (even with auto-hide), so this is always the real thickness, whatever the DPI scale or taskbar size."""
     try:
         import ctypes
         from ctypes import wintypes
         u = ctypes.windll.user32
         u.FindWindowW.restype = ctypes.c_void_p
+        u.FindWindowExW.restype = ctypes.c_void_p
+        u.FindWindowExW.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_wchar_p]
         u.GetWindowRect.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.RECT)]
-        hwnd = u.FindWindowW("Shell_TrayWnd", None)
+        bars = [u.FindWindowW("Shell_TrayWnd", None)]
+        if px is not None and py is not None:
+            h = None
+            while True:
+                h = u.FindWindowExW(None, h, "Shell_SecondaryTrayWnd", None)
+                if not h:
+                    break
+                bars.append(h)
+        want = _monitor(px, py)[0] if px is not None and py is not None else None
         r = wintypes.RECT()
-        if hwnd and u.GetWindowRect(hwnd, ctypes.byref(r)):
-            return (r.left, r.top, r.right, r.bottom, hwnd)
+        for hwnd in bars:
+            if hwnd and u.GetWindowRect(hwnd, ctypes.byref(r)):
+                if want is None or _monitor((r.left + r.right) // 2, (r.top + r.bottom) // 2)[0] == want:
+                    return (r.left, r.top, r.right, r.bottom, hwnd)
     except Exception:
-        pass
+        log("taskbar_rect failed", exc=True)
     return None
 
 
@@ -446,20 +502,23 @@ def locate_button(px, py, aumid=None, name=None):
     Mouse click: the tracker recorded where it happened, so a fast pointer flick afterwards changes nothing.
     Keyboard (Win+1...): the tracker recorded WHICH number was pressed, and the button is found by its identity, then by
     its position in the taskbar, then from the last position seen. The mouse pointer is only the very last resort."""
-    scr = QApplication.primaryScreen()
-    dpr, g = scr.devicePixelRatio(), scr.geometry()
     ev = TRACKER.take_event(1.0)
     click = (ev[1], ev[2]) if ev and ev[0] == "click" else None
     digit = ev[1] if ev and ev[0] == "key" else None
     if click:
         px, py = click
     elif px is None:
-        pt = QCursor.pos()
-        px, py = pt.x() * dpr, pt.y() * dpr
-    loc = {"cx": px / dpr, "cy": None if py is None else py / dpr, "tb_top": None, "exact": False}
-    tb = taskbar_rect()
-    if tb and tb[1] > g.height() * dpr * 0.5 and (tb[3] - tb[1]) < g.height() * dpr * 0.5:     # a bottom taskbar
-        loc["tb_top"] = tb[1] / dpr
+        px, py = cursor_phys()
+    yy = py if py is not None else cursor_phys()[1]                   # (a launch with only an x: use the pointer's row)
+    scr, mr = screen_at_phys(px, yy)                                  # the monitor the button is on
+    dpr, g = scr.devicePixelRatio(), scr.geometry()
+    lx = lambda x: g.x() + (x - mr[0]) / dpr                          # physical -> Qt logical px on that monitor
+    ly = lambda y: g.y() + (y - mr[1]) / dpr
+    loc = {"cx": lx(px), "cy": None if py is None else ly(py), "tb_top": None, "exact": False, "screen": scr.name()}
+    tb = taskbar_rect(px, yy)
+    mh = mr[3] - mr[1]
+    if tb and tb[1] > mr[1] + mh * 0.5 and (tb[3] - tb[1]) < mh * 0.5:     # a bottom taskbar
+        loc["tb_top"] = ly(min(tb[1], mr[3] - (tb[3] - tb[1])))      # (its height, not its top: an auto-hide bar may still be sliding in)
         r = uia_button_rect(px, py, tb) if (click and py is not None) else None      # the button that was clicked
         if r is not None and aumid:
             _BTN_CACHE[aumid.lower()] = r                            # learn from every click: keyboard launches reuse it
@@ -468,11 +527,20 @@ def locate_button(px, py, aumid=None, name=None):
         if r is None and py is not None and not click and digit is None:
             r = uia_button_rect(px, py, tb)                          # last resort: the button under the pointer
         if r:
-            loc.update(cx=(r[0] + r[2]) / 2 / dpr, cy=(r[1] + r[3]) / 2 / dpr, exact=True)
+            loc.update(cx=lx((r[0] + r[2]) / 2), cy=ly((r[1] + r[3]) / 2), exact=True)
         elif click and aumid:                                        # UI Automation failed: the clicked spot still tells where the button is
             half = max(24, (tb[3] - tb[1]) // 2 - 4)
             _BTN_CACHE[aumid.lower()] = (int(px) - half, tb[1], int(px) + half, tb[3])
     return loc
+
+
+def cursor_phys():
+    """The pointer in physical px."""
+    import ctypes
+    from ctypes import wintypes
+    pt = wintypes.POINT()
+    ctypes.windll.user32.GetCursorPos(ctypes.byref(pt))
+    return pt.x, pt.y
 
 
 def center_on_screen(w):
@@ -503,12 +571,23 @@ class ClickTracker(threading.Thread):
         user32 = ctypes.windll.user32
         gas = user32.GetAsyncKeyState
         pt, was_down, held = wintypes.POINT(), False, {}
-        screen_h = user32.GetSystemMetrics(1)    # SM_CYSCREEN, physical px (the app is per-monitor DPI aware)
+        user32.MonitorFromPoint.restype = ctypes.c_void_p
+        user32.MonitorFromPoint.argtypes = [wintypes.POINT, wintypes.DWORD]
+        user32.GetMonitorInfoW.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+
+        class MONITORINFO(ctypes.Structure):
+            _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD)]
+        mi = MONITORINFO(); mi.cbSize = ctypes.sizeof(mi)
+        last_mon = None
+        screen_h = user32.GetSystemMetrics(1)    # bottom edge of the monitor under the pointer, physical px
         while True:
             try:
                 user32.GetCursorPos(ctypes.byref(pt))
                 primary = 0x02 if user32.GetSystemMetrics(23) else 0x01      # honour swapped mouse buttons
                 down = bool(gas(primary) & 0x8000)
+                mon = user32.MonitorFromPoint(pt, 2)                         # every monitor has its own taskbar
+                if mon != last_mon and user32.GetMonitorInfoW(mon, ctypes.byref(mi)):
+                    last_mon, screen_h = mon, mi.rcMonitor.bottom
                 in_band = pt.y >= screen_h - self.BAND
                 if was_down and not down and in_band:
                     self.last = (pt.x, pt.y, time.monotonic())

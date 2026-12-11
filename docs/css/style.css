@@ -319,3 +319,21 @@ footer{display:flex;justify-content:space-between;padding:22px max(4vw,18px);bor
 .faq-all>summary{font-size:18px}
 .faq-all .cnt{background:rgba(76,201,255,.15);color:var(--accent);border-radius:999px;font-size:12px;padding:2px 9px}
 .faq-all .faq{margin-top:6px;padding-bottom:16px}
+
+/* ---------- phones (kept last so it wins over the component rules above) ---------- */
+@media (max-width:900px){
+  .spot,.try-grid,.grid,.duo{grid-template-columns:minmax(0,1fr)}   /* minmax(0,…): wide content can't stretch the column */
+  .win{min-width:0}
+}
+@media (max-width:560px){
+  .spot-card{padding:20px;border-radius:18px}
+  .keys{min-width:0}
+  .ic-tiles{grid-template-columns:repeat(4,1fr)}
+  .tb{transform:translateX(-50%) scale(.82)}
+  .srow{grid-template-columns:92px minmax(0,1fr) 34px 20px;gap:6px}
+  .badge{white-space:nowrap}
+  .old-ver>summary,.faq-all>summary{gap:10px}
+  .opts{grid-template-columns:minmax(0,1fr)}
+  .opts .chk,.opts .note{grid-column:auto}
+  .win-actions{flex-wrap:wrap}.win-actions .grow{display:none}
+}

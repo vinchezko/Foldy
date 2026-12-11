@@ -56,6 +56,9 @@ def main():
     files = dropped(args) if folder else []
     mods = modifiers() if files else 0
     msg = {"folder": folder, "px": px, "py": py} if folder else {"cmd": "home"}
+    if "--pin" in args and args.index("--pin") + 1 < len(args):      # Explorer right-click: Pin as Foldy stack
+        d = args[args.index("--pin") + 1].strip('"')                  # "C:\" arrives as C:" (backslash-quote)
+        msg = {"cmd": "pin", "folder": d + "\\" if d.endswith(":") else d}
     if files:
         msg.update(drop=files, mods=mods)
     data = (json.dumps(msg) + "\n").encode()

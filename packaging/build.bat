@@ -17,6 +17,7 @@ mkdir build
 %PY% packaging\pack_launcher.py || goto :fail
 
 echo [3/4] Compiling the single-file Foldy.exe...
+%PY% packaging\stamp_version.py || goto :fail
 %PY% -m PyInstaller --noconfirm --clean --distpath dist --workpath build\pyi-foldy packaging\foldy.spec || goto :fail
 if not exist dist\Foldy.exe goto :fail
 rmdir /s /q dist\fsl 2>nul

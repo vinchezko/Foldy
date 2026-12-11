@@ -12,7 +12,7 @@ from .icon_editor import IconEditor
 from .render import real_folder, smart_spec
 from .settings import DEFAULTS, S
 from .shortcuts import folder_id, stack_style
-from .styles import SIDEBAR_QSS
+from .styles import SIDEBAR_QSS, themed
 from .widgets import palette_pixmap, trash_pixmap
 from .winutil import asset, autostart_enabled, dark_titlebar, data_dir, open_path, set_autostart
 
@@ -24,10 +24,13 @@ SLIDERS = [                                    # key, label, hint, min, max, sca
     ("magnify", "Magnification", "How much the hovered icon grows", 0, 80, 100, lambda v: f"{v}%"),
     ("curve", "Arc curve", "Straight column to deep curve", 0, 100, 100, lambda v: f"{v}%"),
     ("maxvis", "Max items", "Items shown before you scroll", 6, 20, 1, lambda v: f"{v}"),
+    ("grid_at", "Grid from", "Auto layout: bigger folders open as a grid", 6, 60, 1, lambda v: f"{v}+ items"),
 ]
 
 SORTS = [("newest", "Newest"), ("name", "A–Z"), ("folders", "Folders first")]
 DROPS = [("smart", "Smart"), ("move", "Move"), ("copy", "Copy")]
+THEMES = [("auto", "Auto"), ("dark", "Dark"), ("light", "Light")]
+LAYOUTS = [("auto", "Auto"), ("arc", "Arc"), ("grid", "Grid")]
 
 SORT_NOTES = {                                 # shown under the chooser: what the selected option does
     "newest": "Newest first: what changed last sits right next to the taskbar.",
@@ -134,7 +137,7 @@ class SettingsWindow(QWidget):
         self.hub, self.update_info = hub, None
         self.setWindowTitle("Foldy Settings")
         self.setWindowIcon(QIcon(asset("foldy.png")))
-        self.setStyleSheet(SIDEBAR_QSS)
+        self.setStyleSheet(themed(SIDEBAR_QSS))
         self.setFixedSize(820, 600)
         outer = QHBoxLayout(self); outer.setContentsMargins(0, 0, 0, 0); outer.setSpacing(0)
 
@@ -153,7 +156,7 @@ class SettingsWindow(QWidget):
         sl.addLayout(head); sl.addSpacing(16)
         self.pages, self.group, self.nav = QStackedWidget(), QButtonGroup(self), []
         for n, (key, label, _sub) in enumerate(PAGES):
-            b = QPushButton(label); b.setObjectName("nav"); b.setCheckable(True)
+            b = QPushButton(label.replace("&", "&&")); b.setObjectName("nav"); b.setCheckable(True)
             b.setCursor(Qt.CursorShape.PointingHandCursor)
             self.group.addButton(b, n); self.nav.append(b); sl.addWidget(b)
         self.group.idClicked.connect(self.go)
@@ -256,8 +259,26 @@ class SettingsWindow(QWidget):
         self.r_labels = ToggleRow("Always show names", "Names shown beside every icon",
                                   lambda v: self.on_set("labels", v), "Names appear on hover only")
         card2, c2 = self.card(); c2.addWidget(self.r_labels)
+        c2.addWidget(self.sep())
+        self.layout_seg = Segmented(LAYOUTS)
+        self.layout_seg.changed.connect(lambda k: self.on_set("layout", k))
+        self.chooser(c2, "Layout", "Auto: arc for small folders, grid past the 'Grid from' number", self.layout_seg)
+        c2.addWidget(self.sep())
+        self.theme_seg = Segmented(THEMES)
+        self.theme_seg.changed.connect(self.on_theme)
+        self.chooser(c2, "Theme", "Auto follows your Windows light or dark mode", self.theme_seg)
         lay.addWidget(card2)
         lay.addStretch(1)
+
+    def on_theme(self, k):
+        self.on_set("theme", k)
+        self.restyle()
+
+    def restyle(self):
+        """Re-apply the stylesheet for the current theme (light/dark)."""
+        self.setStyleSheet(themed(SIDEBAR_QSS))
+        dark_titlebar(self)
+        self.update()
 
     def on_slider(self, key, v, scale, fmt, label):
         label.setText(fmt(v))
@@ -314,17 +335,43 @@ class SettingsWindow(QWidget):
         add.clicked.connect(lambda *_: self.hub.add_folder())
         smart = QPushButton("Smart stack…"); smart.clicked.connect(lambda *_: self.hub.add_smart())
         smart.setToolTip("A stack made from a rule, like “Newest 20 downloads” or “Recent files”")
-        shortcuts = QPushButton("Shortcuts folder"); shortcuts.setObjectName("ghost")
+        shortcuts = QPushButton("Open shortcuts folder"); shortcuts.setObjectName("ghost")
         shortcuts.clicked.connect(lambda *_: open_path(data_dir()))
         for b in (add, smart, shortcuts):
             b.setCursor(Qt.CursorShape.PointingHandCursor)
         bar.addWidget(add); bar.addWidget(smart); bar.addStretch(); bar.addWidget(shortcuts)
         lay.addLayout(bar)
+        row = QHBoxLayout(); row.setSpacing(8)                       # where the shortcuts (and their icons) live
+        cap = QLabel("Shortcuts folder:"); cap.setObjectName("hint")
+        self.dir_label = QLabel(); self.dir_label.setObjectName("hint2")
+        change = QPushButton("Change…"); change.setObjectName("ghost")
+        change.setToolTip("Move Foldy's shortcuts and their icons to another folder. Your pinned buttons keep working.")
+        change.clicked.connect(self.pick_shortcuts_dir)
+        self.dir_reset = QPushButton("Default"); self.dir_reset.setObjectName("ghost")
+        self.dir_reset.setToolTip("Move them back to Documents\\Foldy")
+        self.dir_reset.clicked.connect(lambda *_: self.hub.change_shortcuts_dir(""))
+        for b in (change, self.dir_reset):
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+        row.addWidget(cap); row.addWidget(self.dir_label, 1); row.addWidget(change); row.addWidget(self.dir_reset)
+        lay.addLayout(row)
+        self.show_shortcuts_dir()
         self.stack_area = QScrollArea(); self.stack_area.setWidgetResizable(True); self.stack_area.setFrameShape(QFrame.Shape.NoFrame)
         self.stack_host = QWidget(); self.stack_lay = QVBoxLayout(self.stack_host)
         self.stack_lay.setContentsMargins(0, 0, 4, 0); self.stack_lay.setSpacing(8)
         self.stack_area.setWidget(self.stack_host)
         lay.addWidget(self.stack_area, 1)
+
+    def show_shortcuts_dir(self):
+        p = data_dir()
+        self.dir_label.setText(self.dir_label.fontMetrics().elidedText(p, Qt.TextElideMode.ElideMiddle, 330))
+        self.dir_label.setToolTip(p)
+        self.dir_reset.setVisible(bool(S.get("shortcuts_dir")))
+
+    def pick_shortcuts_dir(self):
+        from PyQt6.QtWidgets import QFileDialog
+        d = QFileDialog.getExistingDirectory(self, "Choose a folder for Foldy's shortcuts", data_dir())
+        if d:
+            self.hub.change_shortcuts_dir(d)
 
     def refresh_stacks(self):
         """List the pinned stacks (called whenever the page opens or a stack is added)."""
@@ -418,6 +465,7 @@ class SettingsWindow(QWidget):
             self.resets[key].setEnabled(sl.value() != int(round(DEFAULTS[key] * scale)))
         self.sort.set_value(S["sort"], animate=False); self.sort_note.setText(SORT_NOTES[S["sort"]])
         self.drop.set_value(S["dropmode"], animate=False); self.drop_note.setText(DROP_NOTES[S["dropmode"]])
+        self.theme_seg.set_value(S["theme"], animate=False); self.layout_seg.set_value(S["layout"], animate=False)
         for row, v in ((self.r_labels, S["labels"]), (self.r_natural, S["natural"]), (self.r_sub, S["subfolders"]),
                        (self.r_auto, autostart_enabled()), (self.r_update, S["autoupdate"]),
                        (self.r_thumbs, S["thumbs"]), (self.r_type, S["typefilter"])):
@@ -437,6 +485,7 @@ class SettingsWindow(QWidget):
     def reset(self):
         S.update(DEFAULTS)
         self.sync()
+        self.restyle()
         self.hub.settings_changed()
 
     def showEvent(self, e):

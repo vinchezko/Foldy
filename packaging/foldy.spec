@@ -12,9 +12,9 @@ def p(*parts):
 
 LAUNCHER_ZIP = p("build", "launcher.zip")                      # made by packaging/pack_launcher.py
 DROP_BINARIES = ("opengl32sw", "d3dcompiler", "qt6pdf", "qt6svg", "qt6quick", "qt6qml",
-                 "qsvg", "qpdf", "qtiff", "qwebp", "qgif", "qicns", "qtga", "qwbmp")
-APP_MODULES = ["app", "constants", "fan", "ctxmenu", "hub", "installer", "ipc", "keyhook", "render", "settings", "settings_window", "smartdialog",
-               "icon_editor", "iconstyle", "shortcuts", "styles", "thumbs", "uninstaller", "util", "widgets", "winutil"]
+                 "qsvg", "qpdf", "qtiff", "qwebp", "qgif", "qicns", "qtga", "qwbmp", "qsvgicon",          # (keep qjpeg: thumbnails)
+                 "qt6virtualkeyboard", "qt6dbus", "qt6qmlmodels")
+APP_MODULES = [os.path.splitext(f)[0] for f in os.listdir(p("src", "foldy")) if f.endswith(".py") and f != "__init__.py"]   # every module, also lazily imported ones
 
 a = Analysis(
     [p("src", "run_foldy.py")],
@@ -25,8 +25,9 @@ a = Analysis(
     hiddenimports=["foldy." + m for m in APP_MODULES] + [
         "pythoncom", "win32com.client", "win32com.shell.shell", "win32com.shell.shellcon",
         "win32com.propsys.propsys", "win32com.propsys.pscon"],
-    excludes=["tkinter", "PyQt6.QtQml", "PyQt6.QtQuick", "PyQt6.QtSvg", "PyQt6.QtPdf",
-              "PyQt6.QtOpenGL", "PyQt6.QtMultimedia", "PyQt6.QtWebEngineCore"],
+    excludes=["tkinter", "unittest", "pydoc", "sqlite3", "asyncio", "xmlrpc", "multiprocessing", "lib2to3", "pdb", "doctest",
+              "PyQt6.QtQml", "PyQt6.QtQuick", "PyQt6.QtSvg", "PyQt6.QtPdf", "PyQt6.QtOpenGL", "PyQt6.QtMultimedia",
+              "PyQt6.QtWebEngineCore", "PyQt6.QtDBus", "PyQt6.QtSql", "PyQt6.QtTest", "PyQt6.QtXml", "PyQt6.QtPrintSupport"],
     noarchive=False,
 )
 a.binaries = [b for b in a.binaries if not any(x in b[0].lower() for x in DROP_BINARIES)]

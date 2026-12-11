@@ -7,6 +7,7 @@ How a drop arrives: Windows launches the pinned shortcut's target (fsl.exe) with
 shortcut's arguments:   fsl.exe --folder "C:\\Users\\me\\Downloads" "C:\\a.txt" "D:\\b.png"
 """
 import os, shutil
+from .settings import log                                     # stdlib only, safe before Qt
 
 CTRL, SHIFT = 1, 2                                           # modifier bits (held at the moment of the drop)
 FLAGS_WITH_VALUE = ("--px", "--py", "--mods")
@@ -109,6 +110,7 @@ def transfer(items, folder, verb):
     try:
         from win32com.shell import shell, shellcon
     except Exception:
+        log("drop: shell file operation unavailable, using fallback", exc=True)
         return _fallback(items, folder, verb)
     flags = shellcon.FOF_ALLOWUNDO | shellcon.FOF_RENAMEONCOLLISION | shellcon.FOF_NOCONFIRMMKDIR
     op = shellcon.FO_MOVE if verb == "move" else shellcon.FO_COPY

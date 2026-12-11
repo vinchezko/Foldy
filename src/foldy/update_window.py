@@ -4,7 +4,7 @@ from PyQt6.QtCore import QTimer, Qt, pyqtSignal
 from PyQt6.QtGui import QIcon, QPixmap
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 from .constants import VERSION
-from .styles import SETTINGS_QSS
+from .styles import SETTINGS_QSS, themed
 from .winutil import asset, center_on_screen, dark_titlebar
 
 
@@ -32,7 +32,7 @@ class UpdatePrompt(QWidget):
         self.decided = False
         self.setWindowTitle("Foldy update")
         self.setWindowIcon(QIcon(asset("foldy.png")))
-        self.setStyleSheet(SETTINGS_QSS + "QLabel{background:transparent;}QFrame#notes{background:#23252d;border:1px solid #2f323b;border-radius:10px;}")
+        self.setStyleSheet(themed(SETTINGS_QSS + "QLabel{background:transparent;}QFrame#notes{background:#23252d;border:1px solid #2f323b;border-radius:10px;}"))
         self.setFixedWidth(460)
         root = QVBoxLayout(self)
         root.setContentsMargins(26, 22, 26, 20)
@@ -50,7 +50,7 @@ class UpdatePrompt(QWidget):
         if notes:
             box = QFrame(); box.setObjectName("notes")
             bl = QVBoxLayout(box); bl.setContentsMargins(14, 10, 14, 10)
-            n = QLabel(notes); n.setWordWrap(True); n.setStyleSheet("color:#c8ccd6;")
+            n = QLabel(notes); n.setWordWrap(True); n.setStyleSheet(themed("color:#c8ccd6;"))
             bl.addWidget(n)
             root.addWidget(box)
         sub = QLabel("Foldy downloads the update, checks it, closes itself and reopens as the new version. Your folders and settings stay as they are."

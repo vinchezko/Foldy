@@ -2,7 +2,7 @@
 
 Standard library only. Nothing here runs unless the user allows it: the check can be switched off in Settings, a download
 only starts after the user clicks "Update now", and the file must come from this project's own GitHub releases."""
-import glob, hashlib, json, os, re, tempfile, urllib.request
+import glob, hashlib, json, os, re, tempfile
 
 from .constants import ASSET_NAME, REPO, VERSION
 from .settings import log
@@ -24,6 +24,7 @@ def is_newer(remote, local=VERSION):
 
 
 def _open(url, timeout=12):
+    import urllib.request                                            # ~0.2 s to import: only when an update check really runs
     req = urllib.request.Request(url, headers={"User-Agent": f"Foldy/{VERSION}", "Accept": "application/vnd.github+json"})
     return urllib.request.urlopen(req, timeout=timeout)
 

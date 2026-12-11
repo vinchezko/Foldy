@@ -44,7 +44,11 @@ def load_all(icons_dir):
         with open(_file(icons_dir), encoding="utf-8") as f:
             d = json.load(f)
         return d if isinstance(d, dict) else {}
+    except FileNotFoundError:
+        return {}
     except Exception:
+        from .settings import log
+        log("icon styles file unreadable", exc=True)
         return {}
 
 

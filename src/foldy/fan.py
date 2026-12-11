@@ -5,7 +5,7 @@ from PyQt6.QtGui import (QColor, QCursor, QDrag, QFont, QImage, QLinearGradient,
                          QRadialGradient, QRegion)
 from PyQt6.QtWidgets import QApplication, QWidget
 from .constants import (BASE_ICON, BASE_SP, BUILD_PER_FRAME, C_CLOSE, C_OPEN, K, KEEP, PREFETCH, SCROLL_C, SCROLL_C_EDGE,
-                        SCROLL_K, STAG_CLOSE, STAG_OPEN, WIN_W)
+                        SCROLL_K, STAG_CLOSE, STAG_OPEN, WIN_W, GRID_COLS, GRID_LABEL)
 from . import dropzone
 from . import render
 from . import ctxmenu, thumbs
@@ -88,6 +88,7 @@ class FanOverlay(QWidget):
         self.mouse = self.hover = None
         self.bend, self.label_side, self.origin, self.start = 1, -1, QPointF(), 70.0
         self.sp, self.isz, self.R, self.cap, self.dpr = BASE_SP, BASE_ICON, 900.0, 10, 1.0
+        self.cols, self.cell, self.gx0 = 1, 0.0, 0.0                 # grid view: columns, cell size, left edge (cols = 1 on the arc)
         self.scroll = self.sv = self.target = self.maxscroll = 0.0
         self.t_wheel = self.focus = 0.0
         self.bounds, self.region = QRect(), QRegion()
@@ -110,7 +111,8 @@ class FanOverlay(QWidget):
 
     # ---- build
     def build(self, folder, loc):
-        scr = QApplication.primaryScreen()
+        want = loc.get("screen")                                    # the monitor of the clicked button
+        scr = next((s for s in QApplication.screens() if s.name() == want), None) or QApplication.primaryScreen()
         g, a, self.dpr = scr.geometry(), scr.availableGeometry(), scr.devicePixelRatio()
         try:                                                        # one animation frame per display refresh: no wasted
             hz = float(scr.refreshRate())                           # frames, no beat against the monitor, far less CPU
@@ -138,6 +140,16 @@ class FanOverlay(QWidget):
         self.start = (self.origin.y() - self.tb_y) + self.isz / 2 + 8   # first icon sits just clear of the taskbar
         self.lift = 0.0
         self.cap = int(clamp((self.origin.y() - self.start - 60) // self.sp, 1, maxvis))
+        self.cols = 1
+        self.all_entries = self.entries = entries_for(folder, S["sort"])
+        mode = S.get("layout")                                      # auto: arc for small folders, grid from grid_at items up
+        if mode == "grid" or (mode == "auto" and len(self.all_entries) >= S["grid_at"]):
+            self.cell = float(self.isz + 34)
+            self.cols = GRID_COLS
+            rows = int(clamp((self.origin.y() - self.start - GRID_LABEL - 70) // self.cell, 1, max(2, math.ceil(maxvis / GRID_COLS))))
+            self.cap = rows * self.cols
+            gw = self.cols * self.cell
+            self.gx0 = clamp(self.origin.x() - gw / 2, 12.0, WIN_W - gw - 12.0)
         reach = self.cap * self.sp + 120
         self.R = max(2000 - 1500 * S["curve"], reach / 1.1)         # keep the arc under ~63 degrees
         ext = self.R * (1 - math.cos(reach / self.R))               # how far the top of the arc bends sideways
@@ -149,10 +161,9 @@ class FanOverlay(QWidget):
             self.bend = 1
         self.label_side = 1 if self.origin.x() < 300 else -1
 
-        self.all_entries = self.entries = entries_for(folder, S["sort"])
         self.query = self.applied = ""
         self.searchbar, self.kb = None, None
-        self.maxscroll = float(max(0, len(self.entries) - self.cap))
+        self.maxscroll = self.max_scroll()
         self.scroll = self.sv = self.target = 0.0
         self.cache = {}
         self.header = Elt("header", folder, "Open in Explorer  ↗", self.dpr)
@@ -165,16 +176,26 @@ class FanOverlay(QWidget):
             self.dropbar = Elt("drop", folder, self.drop_text(folder), self.dpr)
         self.ensure_cache()
 
-        ytop = self.origin.y() - self.start - self.R * math.sin(reach / self.R) - 70
+        if self.cols > 1:                                           # grid: its rows, the pills above, and room for a hovered name
+            ytop = self.origin.y() - self.start - GRID_LABEL - (self.cap // self.cols) * self.cell - 120
+            left = int(max(0, min(self.origin.x(), self.gx0) - 180))
+            right = int(min(WIN_W, max(self.origin.x(), self.gx0 + self.cols * self.cell) + 180))
+        else:
+            ytop = self.origin.y() - self.start - self.R * math.sin(reach / self.R) - 70
+            xs = (self.origin.x(), self.origin.x() + self.bend * ext)
+            left = int(max(0, min(xs) - 60 - (330 if self.label_side < 0 else 0)))
+            right = int(min(WIN_W, max(xs) + 60 + (330 if self.label_side > 0 else 0)))
         top = int(max(0, ytop))
-        xs = (self.origin.x(), self.origin.x() + self.bend * ext)
-        left = int(max(0, min(xs) - 60 - (330 if self.label_side < 0 else 0)))
-        right = int(min(WIN_W, max(xs) + 60 + (330 if self.label_side > 0 else 0)))
         self.bounds = QRect(left, top, right - left, H - top)
         fan = QRegion(QRect(left, top, right - left, int(self.tb_y) - top))
         self.region = fan.united(QRegion(QRect(int(self.origin.x()) - 36, int(self.tb_y), 72, int(H - self.tb_y))))
         self.setMask(self.region)                                   # everything else stays click-through
         self.update()
+
+    def max_scroll(self):
+        """How far the list scrolls, in items (in the grid: whole rows)."""
+        c = self.cols
+        return float(max(0, math.ceil(len(self.entries) / c) * c - self.cap))
 
     def ensure_cache(self, budget=None):
         """Make sure every item in (or just next to) the viewport has its Elt. Building one (icon, pill, picture) costs real
@@ -400,10 +421,10 @@ class FanOverlay(QWidget):
         return (self.origin.x() + self.bend * self.R * (1 - math.cos(th)),
                 self.origin.y() - self.start - self.R * math.sin(th))
 
-    def fade(self, u):
+    def fade(self, u, cap=None):
         """Opacity from the item's rest position along the arc: fades past both ends, and hints at more content."""
         sp = self.sp
-        ut = (self.cap - 1) * sp - u
+        ut = ((self.cap if cap is None else cap) - 1) * sp - u
         kb = clamp(self.scroll, 0.0, 1.0)                            # items exist below the viewport
         kt = clamp(self.maxscroll - self.scroll, 0.0, 1.0)           # items exist above the viewport
         ab = smooth(clamp((u + 0.6 * sp) / (0.6 * sp), 0, 1)) * (1 - kb * 0.55 * (1 - smooth(clamp(u / (1.4 * sp), 0, 1))))
@@ -417,6 +438,8 @@ class FanOverlay(QWidget):
         idxs = sorted(self.cache)
         if not idxs:
             return
+        if self.cols > 1:
+            return self.layout_grid(idxs)
         ex, extra, prev = {}, 0.0, None
         for i in idxs:
             el = self.cache[i]
@@ -447,7 +470,8 @@ class FanOverlay(QWidget):
         limit, need = self.tb_y - 6, 0.0
         for el, x, y in pos:
             if el.edge > 0.25:
-                need = max(need, y + isz * el.hs * (0.78 + 0.22 * el.edge) / 2 - limit)
+                s = isz * el.hs * (0.78 + 0.22 * el.edge)
+                need = max(need, y + max(s * 0.6, el.lh / 2 + 4) - limit)   # icon + its shadow, or its name pill if taller
         self.lift = max(need, self.lift + (need - self.lift) * 0.35)      # rises at once, settles smoothly
         lf = self.lift if self.lift > 0.01 else 0.0
         for el, x, y in pos:
@@ -460,6 +484,28 @@ class FanOverlay(QWidget):
             base = self.dropbar if self.dropbar is not None else self.header
             gap = (base.lh + self.searchbar.lh) * 1.06 / 2 + 18
             self.searchbar.slot = QPointF(self.header.slot.x(), base.slot.y() - gap)
+        if self.back is not None:
+            h = self.header
+            self.back.slot = QPointF(h.slot.x() - h.lw / 2 - self.back.lw / 2 - 12, h.slot.y())
+
+    def layout_grid(self, idxs):
+        """Grid view: rows fill from the taskbar upwards, left to right; scrolling moves whole rows."""
+        c, cell, rows = self.cols, self.cell, self.cap // self.cols
+        base = self.origin.y() - self.start - GRID_LABEL             # the bottom row's names sit under it, still above the taskbar
+        for i in idxs:
+            el = self.cache[i]
+            rf = i // c - self.scroll / c                            # row, counted from the bottom of the view
+            el.edge = self.fade(rf * self.sp, rows)
+            el.slot = QPointF(self.gx0 + (i % c + 0.5) * cell, base - rf * cell)
+        top = base - (min(math.ceil(len(self.entries) / c), rows) - 0.5) * cell
+        self.header.slot = QPointF(self.gx0 + c * cell / 2, top - 22)
+        if self.dropbar is not None:
+            gap = (self.header.lh + self.dropbar.lh) * 1.06 / 2 + 18
+            self.dropbar.slot = QPointF(self.header.slot.x(), self.header.slot.y() - gap)
+        if self.searchbar is not None:
+            b = self.dropbar if self.dropbar is not None else self.header
+            gap = (b.lh + self.searchbar.lh) * 1.06 / 2 + 18
+            self.searchbar.slot = QPointF(self.header.slot.x(), b.slot.y() - gap)
         if self.back is not None:
             h = self.header
             self.back.slot = QPointF(h.slot.x() - h.lw / 2 - self.back.lw / 2 - 12, h.slot.y())
@@ -478,7 +524,7 @@ class FanOverlay(QWidget):
         if self.maxscroll > 0 or self.scroll != 0.0:
             idle = now - self.t_wheel
             if idle > 0.14:                                         # the wheel went quiet: settle on a slot. The spring is
-                self.target = float(round(clamp(self.target, 0.0, self.maxscroll)))   # continuous in speed, so this blends in
+                self.target = float(round(clamp(self.target, 0.0, self.maxscroll) / self.cols) * self.cols)   # continuous in speed, so this blends in
             elif idle > 0.08:
                 self.target = clamp(self.target, 0.0, self.maxscroll)
             c = SCROLL_C if 0.0 <= self.scroll <= self.maxscroll else SCROLL_C_EDGE    # bounce only past the ends
@@ -501,6 +547,10 @@ class FanOverlay(QWidget):
             if abs(self.kb - self.focus) > 0.01:
                 busy = True
             f, amp = self.focus, S["magnify"]
+        elif self.is_open and self.mouse is not None and self.cols > 1:
+            hv = self.hover
+            f = self.focus = float(hv.idx) if hv is not None and hv.kind == "item" else -99.0
+            amp = S["magnify"] * (0.55 if carry else 1.0)
         elif self.is_open and self.mouse is not None:               # (while carrying: a gentler magnify, and nothing is pushed aside)
             arg = clamp((self.origin.y() - self.start - self.mouse.y()) / self.R, -1.0, 1.0)
             sm = self.R * math.asin(arg)
@@ -538,9 +588,13 @@ class FanOverlay(QWidget):
             if el.kind in BAR_KINDS:
                 t = 1.06 if (self.hover is el and el.kind != "search") else 1.0
             else:
-                d = (el.idx - f) * self.sp
-                t = 1 + amp * math.exp(-(d / (1.5 * self.sp)) ** 2) * el.edge
-                lt = 1.0 if (S["labels"] or self.hover is el) else 0.0
+                if self.cols > 1:                                   # grid: only the one under the pointer grows; names on hover
+                    t = 1 + amp * 0.6 * el.edge if abs(el.idx - f) < 0.5 else 1.0
+                    lt = 1.0 if (self.hover is el or (self.kb is not None and el.idx == self.kb)) else 0.0
+                else:
+                    d = (el.idx - f) * self.sp
+                    t = 1 + amp * math.exp(-(d / (1.5 * self.sp)) ** 2) * el.edge
+                    lt = 1.0 if (S["labels"] or self.hover is el) else 0.0
                 el.lv += (lt - el.lv) * a14
                 if abs(lt - el.lv) > 0.01:
                     busy = True
@@ -621,6 +675,8 @@ class FanOverlay(QWidget):
             return None, QRectF(pos.x() - w / 2, pos.y() - h / 2, w, h)
         s = self.isz * sc
         icon = QRectF(pos.x() - s / 2, pos.y() - s / 2, s, s)
+        if self.cols > 1:
+            return icon, QRectF(pos.x() - el.lw / 2, icon.bottom() + 2, el.lw, el.lh)
         lx = icon.left() - 8 - el.lw if self.label_side < 0 else icon.right() + 8
         return icon, QRectF(lx, pos.y() - el.lh / 2, el.lw, el.lh)
 
@@ -794,7 +850,7 @@ class FanOverlay(QWidget):
         self.applied = q = self.query
         self.kb = None
         self.entries = filter_entries(self.all_entries, q, self.folder)
-        self.maxscroll = float(max(0, len(self.entries) - self.cap))
+        self.maxscroll = self.max_scroll()
         self.scroll = self.sv = self.target = 0.0
         self.reuse = {el.path: el for el in self.cache.values() if el.kind == "item"}
         self.cache, self.fresh, self.n_new = {}, now, 0
@@ -838,7 +894,7 @@ class FanOverlay(QWidget):
         if not real:
             return False
         last, cur = len(ents) - 1, self.kb
-        step = {"up": 1, "down": -1, "pgup": self.cap, "pgdn": -self.cap}.get(name)
+        step = {"up": self.cols, "down": -self.cols, "pgup": self.cap, "pgdn": -self.cap}.get(name)
         if name == "home":
             new = 0
         elif name == "end":
@@ -848,10 +904,11 @@ class FanOverlay(QWidget):
         else:
             new = cur + step
         self.kb = int(clamp(new, 0, last))
-        if self.kb < self.target:                                   # keep it on screen
-            self.target = float(self.kb)
-        elif self.kb > self.target + self.cap - 1:
-            self.target = float(self.kb - self.cap + 1)
+        row0 = self.kb - self.kb % self.cols                         # (its row's first item; the item itself on the arc)
+        if row0 < self.target:                                      # keep it on screen
+            self.target = float(row0)
+        elif row0 > self.target + self.cap - self.cols:
+            self.target = float(row0 - self.cap + self.cols)
         self.target = clamp(self.target, 0.0, self.maxscroll)
         self.t_wheel = time.perf_counter()
         self.mouse = None                                           # the pointer no longer decides what is magnified
@@ -1230,12 +1287,15 @@ class FanOverlay(QWidget):
         if not self.is_open or self.maxscroll <= 0:
             return
         pd = e.pixelDelta().y()
-        d = pd / self.sp if pd else e.angleDelta().y() / 120.0 * 1.6     # touchpads: pixels, wheels: ~1.6 items/notch
+        if self.cols > 1:                                           # grid: touchpad pixels -> rows, a wheel notch = one row
+            d = (pd / self.cell if pd else e.angleDelta().y() / 120.0) * self.cols
+        else:
+            d = pd / self.sp if pd else e.angleDelta().y() / 120.0 * 1.6     # touchpads: pixels, wheels: ~1.6 items/notch
         if S["natural"]:
             d = -d
         if self.target < 0 or self.target > self.maxscroll:               # rubber-band resistance past the ends
             d *= 0.4
-        self.target = clamp(self.target + d, -1.2, self.maxscroll + 1.2)
+        self.target = clamp(self.target + d, -1.2 * self.cols, self.maxscroll + 1.2 * self.cols)
         self.t_wheel = time.perf_counter()
         self.start_timer()
 

@@ -5,7 +5,7 @@ from PyQt6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPainterPath, 
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 from .render import ui_font
 from .settings import log
-from .styles import SETTINGS_QSS
+from .styles import SETTINGS_QSS, themed, tone
 from .util import clamp, mix
 from .winutil import asset, center_on_screen, dark_titlebar
 
@@ -143,7 +143,7 @@ class HoldButton(QWidget):
         t, ring = self.progress, 52.0
         rect = QRectF(c.x() - ring, c.y() - ring, 2 * ring, 2 * ring)
         p.setBrush(Qt.BrushStyle.NoBrush)
-        p.setPen(QPen(QColor(255, 255, 255, 30), 6))
+        p.setPen(QPen(QColor(*tone((255, 255, 255, 30), (0, 0, 0, 22))), 6))
         p.drawEllipse(c, ring, ring)                                          # empty ring
         if t > 0.001:
             col = mix((255, 176, 92), (255, 72, 92), t)
@@ -194,7 +194,7 @@ class Bar(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r = QRectF(0, 1, self.width(), self.height() - 2)
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(255, 255, 255, 24))
+        p.setBrush(QColor(*tone((255, 255, 255, 24), (0, 0, 0, 20))))
         p.drawRoundedRect(r, r.height() / 2, r.height() / 2)
         if self.value > 0.001:
             fill = QRectF(r.left(), r.top(), max(r.height(), r.width() * self.value), r.height())
@@ -262,7 +262,7 @@ class StepWindow(QWidget):
         self.running, self.cur, self.frame, self.on_done = False, -1, 0, None
         self.setWindowTitle(title)
         self.setWindowIcon(QIcon(asset("foldy.png")))
-        self.setStyleSheet(SETTINGS_QSS)
+        self.setStyleSheet(themed(SETTINGS_QSS))
         self.setFixedWidth(500)
         root = QVBoxLayout(self)
         root.setContentsMargins(28, 24, 28, 22)
@@ -289,8 +289,8 @@ class StepWindow(QWidget):
         self.glyphs = []
         for n in names:
             row = QHBoxLayout()
-            g = QLabel("○"); g.setFixedWidth(24); g.setStyleSheet("color:#4b4f5b;font-size:15px;")
-            t = QLabel(n); t.setStyleSheet("color:#9aa0ab;")
+            g = QLabel("○"); g.setFixedWidth(24); g.setStyleSheet(themed("color:#4b4f5b;font-size:15px;"))
+            t = QLabel(n); t.setStyleSheet(themed("color:#9aa0ab;"))
             row.addWidget(g); row.addWidget(t, 1)
             root.addLayout(row)
             self.glyphs.append((g, t))
@@ -312,12 +312,12 @@ class StepWindow(QWidget):
         g, t = self.glyphs[i]
         if st == "run":
             self.cur = i
-            g.setStyleSheet(f"color:rgb{self.accent};font-size:15px;"); t.setStyleSheet("color:#ffffff;")
+            g.setStyleSheet(themed(f"color:rgb{self.accent};font-size:15px;")); t.setStyleSheet(themed("color:#ffffff;"))
             self.sub.setText(self.names[i] + "…")
         elif st == "ok":
-            g.setText("✓"); g.setStyleSheet("color:#5ee08a;font-size:15px;"); t.setStyleSheet("color:#cfd3dc;")
+            g.setText("✓"); g.setStyleSheet(themed("color:#5ee08a;font-size:15px;")); t.setStyleSheet(themed("color:#cfd3dc;"))
         else:
-            g.setText("✕"); g.setStyleSheet("color:#ff6b78;font-size:15px;"); t.setStyleSheet("color:#ff9aa4;")
+            g.setText("✕"); g.setStyleSheet(themed("color:#ff6b78;font-size:15px;")); t.setStyleSheet(themed("color:#ff9aa4;"))
 
     def set_progress(self, frac, text):
         self.bar.set_target(frac)

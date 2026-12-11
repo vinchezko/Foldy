@@ -3,10 +3,10 @@ import os, shutil, subprocess, time
 from PyQt6.QtCore import QTimer, Qt
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QLabel, QPushButton, QVBoxLayout, QWidget
-from .constants import APP, DETACHED, INSTALL_DIR, INSTALL_EXE, NO_WINDOW, RUN_KEY, UNINSTALL_KEY
+from .constants import APP, CTX_KEYS, DETACHED, INSTALL_DIR, INSTALL_EXE, NO_WINDOW, RUN_KEY, UNINSTALL_KEY
 from .settings import settings_file
 from .shortcuts import lnk_desc
-from .styles import SETTINGS_QSS
+from .styles import SETTINGS_QSS, themed
 from .widgets import HoldButton
 from .winutil import asset, center_on_screen, dark_titlebar, docs_path, start_menu_lnk
 
@@ -18,7 +18,7 @@ class UninstallConfirm(QWidget):
         self.hub = hub
         self.setWindowTitle("Uninstall Foldy")
         self.setWindowIcon(QIcon(asset("foldy.png")))
-        self.setStyleSheet(SETTINGS_QSS)
+        self.setStyleSheet(themed(SETTINGS_QSS))
         self.setFixedWidth(460)
         root = QVBoxLayout(self)
         root.setContentsMargins(30, 26, 30, 22)
@@ -100,7 +100,8 @@ def uninstall_steps():
                 winreg.DeleteValue(k, APP)
         except OSError:
             pass
-        for kp in (UNINSTALL_KEY, r"Software\Classes\*\shell\taskbarpin"):
+        for kp in (UNINSTALL_KEY, r"Software\Classes\*\shell\taskbarpin",
+                   *(p for kp2, _ in CTX_KEYS for p in (kp2 + r"\command", kp2))):   # a key's subkey must go first
             try:
                 winreg.DeleteKey(winreg.HKEY_CURRENT_USER, kp)
             except OSError:

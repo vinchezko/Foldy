@@ -3,7 +3,7 @@ import os, shutil, subprocess, sys, time
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QApplication, QFileIconProvider
 from . import render
-from .constants import APP, AUTHOR, DETACHED, INSTALL_DIR, INSTALL_EXE, UNINSTALL_KEY, VERSION
+from .constants import APP, AUTHOR, CTX_KEYS, DETACHED, INSTALL_DIR, INSTALL_EXE, UNINSTALL_KEY, VERSION
 from .ipc import send_to_hub
 from .shortcuts import _new_link
 from .widgets import StepWindow
@@ -82,9 +82,21 @@ def installer_steps(src):
     def autostart(report):
         set_autostart(True, INSTALL_EXE)
 
+    def context_menu(report):                                       # Explorer: right-click a folder -> Pin as Foldy stack
+        import winreg
+        fsl = os.path.join(INSTALL_DIR, "launcher", "fsl.exe")      # the ~100 ms launcher (installed by an earlier step)
+        exe = fsl if os.path.exists(fsl) else INSTALL_EXE
+        for kp, arg in CTX_KEYS:
+            with winreg.CreateKey(winreg.HKEY_CURRENT_USER, kp) as k:
+                winreg.SetValueEx(k, "MUIVerb", 0, winreg.REG_SZ, "Pin as Foldy stack")
+                winreg.SetValueEx(k, "Icon", 0, winreg.REG_SZ, f'"{INSTALL_EXE}",0')
+            with winreg.CreateKey(winreg.HKEY_CURRENT_USER, kp + r"\command") as k:
+                winreg.SetValueEx(k, "", 0, winreg.REG_SZ, f'"{exe}" --pin "{arg}"')
+
     return [("Preparing", 1, prepare), ("Copying Foldy to your PC", 6, copy), ("Installing the fast launcher", 2, launcher),
             ("Creating your Foldy folder in Documents", 1, docs), ("Adding a Start menu shortcut", 1, start_menu),
-            ("Registering in Apps & features", 1, register), ("Turning on Start with Windows", 1, autostart)]
+            ("Registering in Apps & features", 1, register), ("Turning on Start with Windows", 1, autostart),
+            ("Adding “Pin as Foldy stack” to Explorer", 1, context_menu)]
 
 
 def run_installer(args, px=None, py=None):

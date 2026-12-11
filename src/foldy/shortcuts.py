@@ -1,5 +1,5 @@
 """Per-folder shortcut icons, .lnk creation, taskbar pinning and the native folder picker."""
-import hashlib, os, time, traceback
+import hashlib, os, sys, time, traceback
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QApplication, QWidget
 from . import iconstyle
@@ -139,6 +139,8 @@ def pin_to_taskbar(lnk):
                           os.path.basename(lnk))
     if os.path.exists(pinned):
         return True
+    if getattr(sys, "getwindowsversion", None) and sys.getwindowsversion().build >= 22000:
+        return False                     # Windows 11 blocks every app-side pin route: skip the wait, open the shortcuts folder
 
     def wait(sec):
         end = time.time() + sec
@@ -178,6 +180,52 @@ def pin_to_taskbar(lnk):
     except Exception:
         pass
     return False
+
+
+def move_shortcut_folder(old, new):
+    """Move the stacks' shortcuts and icons from `old` to `new`, and point every Foldy shortcut (the taskbar's own copies
+    too) at the moved icons. Only Foldy's own files move. Smart stacks keep their rule folder where it is, because its path
+    is what the taskbar button opens. Needs COM on this thread. Returns how many shortcuts were moved."""
+    import pythoncom, shutil
+    new_icons, old_icons = os.path.join(new, "Icons"), os.path.join(old, "Icons")
+    os.makedirs(new_icons, exist_ok=True)
+    moved = 0
+    for f in (os.listdir(old) if os.path.isdir(old) else []):
+        src = os.path.join(old, f)
+        if f.lower().endswith(".lnk") and (lnk_desc(src) or "").startswith("Foldy stack:"):
+            dst = os.path.join(new, f)
+            if os.path.exists(dst):
+                dst = os.path.join(new, f"{f[:-4]} ({folder_id(src)[:4]}).lnk")
+            shutil.move(src, dst)
+            moved += 1
+    if os.path.isdir(old_icons) and os.path.normcase(old_icons) != os.path.normcase(new_icons):
+        for f in os.listdir(old_icons):
+            os.replace(os.path.join(old_icons, f), os.path.join(new_icons, f))
+        try:
+            os.rmdir(old_icons)
+        except OSError:
+            pass
+    prefix = os.path.normcase(old_icons) + os.sep
+    for d in (new, pinned_dir()):
+        for f in (os.listdir(d) if os.path.isdir(d) else []):
+            path = os.path.join(d, f)
+            if not f.lower().endswith(".lnk") or not (lnk_desc(path) or "").startswith("Foldy stack:"):
+                continue
+            try:
+                link = _new_link()
+                pf = link.QueryInterface(pythoncom.IID_IPersistFile)
+                pf.Load(path, 2)
+                ico, idx = link.GetIconLocation(1024)
+                if os.path.normcase(ico).startswith(prefix):
+                    link.SetIconLocation(os.path.join(new_icons, ico[len(prefix):]), idx)
+                    pf.Save(path, 0)
+            except Exception:
+                log(f"move: could not re-point the icon of {path}", exc=True)
+    try:
+        os.rmdir(old)                                               # only if nothing else is left in it
+    except OSError:
+        pass
+    return moved
 
 
 def pick_folder():

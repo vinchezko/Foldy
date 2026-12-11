@@ -54,6 +54,9 @@ def main():
         files, mods = drop_args(args)                             # files dropped onto the pinned button
         if files:
             msg.update(drop=files, mods=mods)
+    elif "--pin" in args and args.index("--pin") + 1 < len(args):  # Explorer right-click: Pin as Foldy stack
+        d = args[args.index("--pin") + 1].strip('"')               # "C:\" arrives as C:" (backslash-quote)
+        msg = {"cmd": "pin", "folder": d + "\\" if d.endswith(":") else d}
     elif "--uninstall" in args:
         msg = {"cmd": "uninstall"}
     elif "--hub" in args:

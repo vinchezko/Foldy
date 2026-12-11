@@ -6,7 +6,7 @@ from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import (QCheckBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QLayout, QLineEdit,
                              QPushButton, QSlider, QVBoxLayout, QWidget)
 from .controls import Segmented
-from .styles import COMPACT_QSS
+from .styles import COMPACT_QSS, themed
 from .winutil import asset, dark_titlebar
 
 
@@ -44,7 +44,7 @@ class SmartDialog(QWidget):
                          Qt.WindowType.WindowCloseButtonHint)
         self.setWindowTitle("New smart stack")
         self.setWindowIcon(QIcon(asset("foldy.png")))
-        self.setStyleSheet(QSS)
+        self.setStyleSheet(themed(QSS))
         self.boxes = {}                                             # source path -> its checkbox
         root = QVBoxLayout(self)
         root.setSizeConstraint(QLayout.SizeConstraint.SetFixedSize)
@@ -108,7 +108,7 @@ class SmartDialog(QWidget):
         root.addWidget(card)
 
         btns = QHBoxLayout(); btns.setSpacing(8)
-        self.err = QLabel(""); self.err.setObjectName("note"); self.err.setStyleSheet("color:#ff8c98;")
+        self.err = QLabel(""); self.err.setObjectName("note"); self.err.setStyleSheet(themed("color:#ff8c98;"))
         cancel = QPushButton("Cancel"); cancel.clicked.connect(self.close)
         go = QPushButton("Create && pin to taskbar"); go.setObjectName("accent")
         go.setCursor(Qt.CursorShape.PointingHandCursor); go.clicked.connect(self.submit)

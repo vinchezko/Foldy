@@ -13,7 +13,7 @@ from PyQt6.QtWidgets import QApplication
 from .settings import RUNTIME, log
 from .winutil import _BTN_CACHE, enum_taskbar_buttons, key_down, pick_button, taskbar_rect, uia_button_at
 
-DWELL = 0.1                                       # seconds the pointer rests on the button before the fan opens
+DWELL = 0.3                                       # seconds the pointer rests on the button before the fan opens
 _ID = re.compile(r"foldy\.([0-9a-f]{10})")
 
 
@@ -34,6 +34,32 @@ def primary_vk():
         return 0x02 if ctypes.windll.user32.GetSystemMetrics(23) else 0x01      # honour swapped mouse buttons
     except Exception:
         return 0x01
+
+
+_STD_CURSORS = None
+
+
+def drag_cursor():
+    """True when the pointer shows a drag-and-drop cursor. Selecting text or dragging a window keeps a normal system
+    cursor (arrow, text beam, hand, resize...); a real file drag swaps in Windows' own drag cursors."""
+    global _STD_CURSORS
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class CURSORINFO(ctypes.Structure):
+            _fields_ = [("cbSize", wintypes.DWORD), ("flags", wintypes.DWORD), ("hCursor", ctypes.c_void_p), ("pt", wintypes.POINT)]
+        u = ctypes.windll.user32
+        if _STD_CURSORS is None:
+            u.LoadCursorW.restype = ctypes.c_void_p
+            u.LoadCursorW.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+            ids = (32512, 32513, 32514, 32515, 32516, 32640, 32641, 32642, 32643, 32644, 32645, 32646, 32649, 32650, 32651)
+            _STD_CURSORS = {u.LoadCursorW(None, ctypes.c_void_p(i)) for i in ids} - {None}
+        ci = CURSORINFO(); ci.cbSize = ctypes.sizeof(ci)
+        return bool(u.GetCursorInfo(ctypes.byref(ci))) and ci.hCursor not in _STD_CURSORS
+    except Exception:
+        log("dragwatch: cursor check failed", exc=True)
+        return True                                           # (never block a real drag because of this check)
 
 
 def inside(rect, pt, slack=3):
@@ -102,7 +128,7 @@ class DragWatch(QObject):
             return
         if not key_down(primary_vk()):                              # nothing held: reset
             self.origin = self.t_on = None
-            self.fired = self.learned = self.said = self.on_bar = self._same_said = False
+            self.fired = self.learned = self.said = self.on_bar = self._same_said = self._text_said = False
             return
         if not h._stacks:
             if not getattr(self, "_idle_said", False):
@@ -138,6 +164,12 @@ class DragWatch(QObject):
             self.say(f"drag started at {self.origin}; stacks={len(ids)}; own={own}; taskbar={tb[:4]}")
         if pt[1] < tb[1]:
             self.t_on = None
+            return
+        if not own and not drag_cursor():                           # selecting text / moving a window, not dragging a file
+            self.t_on = None
+            if not getattr(self, "_text_said", False):
+                self._text_said = True
+                self.say("ignored: the button is held but no file is being dragged")
             return
         if not self.on_bar:
             self.on_bar = True
