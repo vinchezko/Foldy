@@ -260,6 +260,40 @@ def taskbar_rect(px=None, py=None):
     return None
 
 
+def taskbar_edge(tb, mon):
+    """Which edge of its monitor a taskbar hugs: 'bottom', 'top', 'left' or 'right'. Pure (rects are (l, t, r, b))."""
+    l, t, r, b = tb[:4]
+    ml, mt, mr, mb = mon
+    if r - l >= b - t:                                               # wider than tall: a horizontal bar
+        return "top" if t + b < mt + mb else "bottom"
+    return "left" if l + r < ml + mr else "right"
+
+
+def bar_rect(tb, mon, edge):
+    """The taskbar's full rect against its edge. An auto-hide bar may still be sliding in when its button is clicked, so
+    its thickness counts, not where it is right now. Pure."""
+    l, t, r, b = tb[:4]
+    ml, mt, mr, mb = mon
+    th = min(r - l, b - t)
+    return {"bottom": (l, mb - th, r, mb), "top": (l, mt, r, mt + th),
+            "left": (ml, t, ml + th, b), "right": (mr - th, t, mr, b)}[edge]
+
+
+def bar_loc(tb=None):
+    """{'edge', 'tb'} for a fan opened from the main taskbar (`tb` = taskbar_rect(), physical px), in Qt logical px of
+    the main monitor; {} when there is no taskbar."""
+    tb = tb or taskbar_rect()
+    if not tb:
+        return {}
+    try:
+        mon = _monitor((tb[0] + tb[2]) // 2, (tb[1] + tb[3]) // 2)[2]
+    except Exception:
+        return {}
+    edge = taskbar_edge(tb, mon)
+    d = QApplication.primaryScreen().devicePixelRatio()
+    return {"edge": edge, "tb": tuple(v / d for v in bar_rect(tb, mon, edge))}
+
+
 _uia = None
 
 
@@ -441,19 +475,21 @@ def _area(b):
     return (r[2] - r[0]) * (r[3] - r[1])
 
 
-def task_buttons_in_order(buttons):
-    """The buttons Win+1...Win+9 count: app buttons (not Start/Search/tray), left to right, nested duplicates removed."""
+def task_buttons_in_order(buttons, vertical=False):
+    """The buttons Win+1...Win+9 count: app buttons (not Start/Search/tray), left to right (top to bottom on a side
+    taskbar), nested duplicates removed."""
+    k = 1 if vertical else 0
     apps = [b for b in buttons if b["aid"].startswith("appid") or "tasklistbutton" in b["cls"]]
-    apps.sort(key=lambda b: (b["rect"][0], -_area(b)))
+    apps.sort(key=lambda b: (b["rect"][k], -_area(b)))
     out = []
     for b in apps:
-        if out and b["rect"][0] - out[-1]["rect"][0] < 8:            # same button seen twice (outer + inner element)
+        if out and b["rect"][k] - out[-1]["rect"][k] < 8:            # same button seen twice (outer + inner element)
             continue
         out.append(b)
     return out
 
 
-def pick_button(buttons, aumid, name, digit=None):
+def pick_button(buttons, aumid, name, digit=None, vertical=False):
     """Choose the button for a pinned stack, most reliable evidence first. Pure function (no Windows calls):
        1. its AppUserModelID is in the button's AutomationId       2. Win+<digit> -> the Nth app button on the bar
        3. the button's name is the folder's name                   -> (l, t, r, b) or None"""
@@ -463,7 +499,7 @@ def pick_button(buttons, aumid, name, digit=None):
         if hits:
             return max(hits, key=_area)["rect"]
     if digit:
-        order = task_buttons_in_order(buttons)
+        order = task_buttons_in_order(buttons, vertical)
         n = 9 if digit == 10 else digit - 1                          # Win+0 is the 10th button
         if 0 <= n < len(order):
             return order[n]["rect"]
@@ -484,7 +520,7 @@ def find_button_rect(aumid, name, tb, digit=None):
             m = _FOLDY_ID.search(b["aid"])
             if m:
                 _BTN_CACHE[m.group(0)] = b["rect"]
-        r = pick_button(buttons, aumid, name, digit)
+        r = pick_button(buttons, aumid, name, digit, vertical=(tb[3] - tb[1]) > (tb[2] - tb[0]))
         if r:
             if aumid:
                 _BTN_CACHE[aumid.lower()] = r
@@ -514,11 +550,13 @@ def locate_button(px, py, aumid=None, name=None):
     dpr, g = scr.devicePixelRatio(), scr.geometry()
     lx = lambda x: g.x() + (x - mr[0]) / dpr                          # physical -> Qt logical px on that monitor
     ly = lambda y: g.y() + (y - mr[1]) / dpr
-    loc = {"cx": lx(px), "cy": None if py is None else ly(py), "tb_top": None, "exact": False, "screen": scr.name()}
+    loc = {"cx": lx(px), "cy": None if py is None else ly(py), "edge": "bottom", "tb": None, "exact": False,
+           "screen": scr.name()}
     tb = taskbar_rect(px, yy)
-    mh = mr[3] - mr[1]
-    if tb and tb[1] > mr[1] + mh * 0.5 and (tb[3] - tb[1]) < mh * 0.5:     # a bottom taskbar
-        loc["tb_top"] = ly(min(tb[1], mr[3] - (tb[3] - tb[1])))      # (its height, not its top: an auto-hide bar may still be sliding in)
+    if tb and min(tb[2] - tb[0], tb[3] - tb[1]) < 0.5 * min(mr[2] - mr[0], mr[3] - mr[1]):     # a real bar, on any edge
+        edge = taskbar_edge(tb, mr)
+        bl, bt, br, bb = bar_rect(tb, mr, edge)
+        loc.update(edge=edge, tb=(lx(bl), ly(bt), lx(br), ly(bb)))
         r = uia_button_rect(px, py, tb) if (click and py is not None) else None      # the button that was clicked
         if r is not None and aumid:
             _BTN_CACHE[aumid.lower()] = r                            # learn from every click: keyboard launches reuse it
@@ -529,8 +567,9 @@ def locate_button(px, py, aumid=None, name=None):
         if r:
             loc.update(cx=lx((r[0] + r[2]) / 2), cy=ly((r[1] + r[3]) / 2), exact=True)
         elif click and aumid:                                        # UI Automation failed: the clicked spot still tells where the button is
-            half = max(24, (tb[3] - tb[1]) // 2 - 4)
-            _BTN_CACHE[aumid.lower()] = (int(px) - half, tb[1], int(px) + half, tb[3])
+            half = max(24, min(tb[2] - tb[0], tb[3] - tb[1]) // 2 - 4)
+            _BTN_CACHE[aumid.lower()] = ((tb[0], int(py) - half, tb[2], int(py) + half) if edge in ("left", "right")
+                                         else (int(px) - half, tb[1], int(px) + half, tb[3]))
     return loc
 
 
@@ -552,13 +591,13 @@ DIGIT_KEYS = [(n, 0x30 + n) for n in range(1, 10)] + [(10, 0x30)]       # Win+1.
 
 
 class ClickTracker(threading.Thread):
-    """Remembers the last primary-button click near the bottom of the screen, and the last Win+<digit> chord.
+    """Remembers the last primary-button click near an edge of the screen (where taskbars live), and the last Win+<digit> chord.
 
     A pinned taskbar button starts the launcher ~100 ms after the click or key press, and by then the pointer may be
     elsewhere. This records the event itself, so the fan opens over the button that was really used even if you flick the
-    mouse away at once. It samples fast (~250 Hz) while the pointer is in the bottom band of the screen, a button is
+    mouse away at once. It samples fast (~250 Hz) while the pointer is in a band along a screen edge, a button is
     down or the Windows key is held, and ~50 Hz otherwise. No hooks, and it only ever looks at the Win key + digits."""
-    BAND = 200                                   # px (physical) from the bottom edge treated as the taskbar area
+    BAND = 200                                   # px (physical) from a screen edge treated as the taskbar area
 
     def __init__(self):
         super().__init__(daemon=True, name="foldy-click-tracker")
@@ -579,7 +618,7 @@ class ClickTracker(threading.Thread):
             _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD)]
         mi = MONITORINFO(); mi.cbSize = ctypes.sizeof(mi)
         last_mon = None
-        screen_h = user32.GetSystemMetrics(1)    # bottom edge of the monitor under the pointer, physical px
+        mon_r = (0, 0, user32.GetSystemMetrics(0), user32.GetSystemMetrics(1))   # the monitor under the pointer, physical px
         while True:
             try:
                 user32.GetCursorPos(ctypes.byref(pt))
@@ -587,8 +626,10 @@ class ClickTracker(threading.Thread):
                 down = bool(gas(primary) & 0x8000)
                 mon = user32.MonitorFromPoint(pt, 2)                         # every monitor has its own taskbar
                 if mon != last_mon and user32.GetMonitorInfoW(mon, ctypes.byref(mi)):
-                    last_mon, screen_h = mon, mi.rcMonitor.bottom
-                in_band = pt.y >= screen_h - self.BAND
+                    m = mi.rcMonitor
+                    last_mon, mon_r = mon, (m.left, m.top, m.right, m.bottom)
+                in_band = (pt.y >= mon_r[3] - self.BAND or pt.y < mon_r[1] + self.BAND
+                           or pt.x < mon_r[0] + self.BAND or pt.x >= mon_r[2] - self.BAND)
                 if was_down and not down and in_band:
                     self.last = (pt.x, pt.y, time.monotonic())
                 was_down = down

@@ -40,7 +40,7 @@ class CancelCorner(QWidget):
         self.want = on
         self.wait = not on and key_down(0x01)                      # a file may still be on the cursor: stay until it is let go
         if on:
-            g = QApplication.primaryScreen().geometry()
+            g = QApplication.primaryScreen().availableGeometry()      # clear of a top or left taskbar
             self.setGeometry(g.x() + MARGIN, g.y() + MARGIN, W, H)
             self.apply_mask()
             if not self.isVisible():

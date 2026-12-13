@@ -94,6 +94,7 @@ class FanOverlay(QWidget):
         self.bounds, self.region = QRect(), QRegion()
         self.last = self.t_open = 0.0
         self.lift, self.tb_y = 0.0, 0.0
+        self.edge, self.flip, self.H, self.src = "bottom", False, 0, QPointF()   # taskbar edge; fan runs downwards; window height; where items spring from
         self.res_on = False
         self._fr, self._dirty = 0, None                             # frame counter (geometry cache), area painted last frame
         self._more = False                                          # items in view are still waiting to be built (see ensure_cache)
@@ -123,21 +124,44 @@ class FanOverlay(QWidget):
         self._dirty = None
         d = S["density"]
         self.isz, self.sp = round(BASE_ICON * d), round(BASE_SP * d)
-        bottom = g.y() + g.height()
-        tb_top = loc.get("tb_top")                                  # real taskbar top edge (any scale / size / auto-hide)
-        th = bottom - tb_top if tb_top is not None else bottom - (a.y() + a.height())
-        if th < 20 or th > 220:                                     # auto-hidden bar / odd value: Windows 11 default size
-            th = 48
+        # The whole fan is laid out as if the taskbar were at the bottom ("virtual" y grows towards the bar). cur_pos() and
+        # vrect() mirror it for a fan that runs downwards (top taskbar, or the upper half of a side one). Beside a side
+        # taskbar the fan is the same column, just placed next to the button instead of above it.
+        self.edge = edge = loc.get("edge") or "bottom"
+        tb = loc.get("tb")                                          # the taskbar (logical px), or None if unknown
         maxvis = int(S["maxvis"])
-        H = int(min(g.height(), maxvis * self.sp + th * 1.5 + self.isz + 150))
-        cxg = clamp(loc["cx"], g.left() + 30, g.right() - 30)
-        wx = int(clamp(cxg - WIN_W / 2, g.left(), g.right() - WIN_W + 1))
-        self.setGeometry(wx, bottom - H, WIN_W, H)
-        self.tb_y = float(H - th)                                   # taskbar top edge in window coordinates
         cy = loc.get("cy") if loc.get("exact") else None
-        cy_win = clamp((cy - (bottom - H)) if cy is not None else H - th / 2, self.tb_y + 4, H - 2)
-        self.origin = QPointF(cxg - wx, cy_win)                     # centre of the clicked taskbar button
-        self.start = (self.origin.y() - self.tb_y) + self.isz / 2 + 8   # first icon sits just clear of the taskbar
+        if edge in ("bottom", "top"):
+            th = (tb[3] - tb[1]) if tb else (g.y() + g.height()) - (a.y() + a.height())
+            if th < 20 or th > 220:                                 # auto-hidden bar / odd value: Windows 11 default size
+                th = 48
+            H = int(min(g.height(), maxvis * self.sp + th * 1.5 + self.isz + 150))
+            cxg = clamp(loc["cx"], g.left() + 30, g.right() - 30)
+            wx = int(clamp(cxg - WIN_W / 2, g.left(), g.right() - WIN_W + 1))
+            self.flip = edge == "top"
+            wy = g.y() if self.flip else g.y() + g.height() - H
+            self.tb_y = float(H - th)                               # taskbar's inner edge, in virtual window coordinates
+            cyv = H - th / 2 if cy is None else (H - (cy - wy) if self.flip else cy - wy)
+            self.origin = QPointF(cxg - wx, clamp(cyv, self.tb_y + 4, H - 2))     # centre of the clicked taskbar button
+            self.src = QPointF(self.origin)
+            self.start = (self.origin.y() - self.tb_y) + self.isz / 2 + 8   # first icon sits just clear of the taskbar
+        else:                                                       # side taskbar: a column beside the button
+            cyb = cy if cy is not None else (loc.get("cy") if loc.get("cy") is not None else g.center().y())
+            m = self.isz / 2 + 20                                   # room on the near side of the first icon
+            self.flip = cyb < g.y() + g.height() / 2                # button in the upper half: the fan runs downwards
+            room = (g.y() + g.height()) - (cyb - m) if self.flip else (cyb + m) - g.y()
+            H = int(clamp(min(room, maxvis * self.sp + self.isz + 150 + m), 120, g.height()))
+            wy = int(clamp(cyb - m if self.flip else cyb + m - H, g.y(), g.y() + g.height() - H))
+            near = (tb[2] if edge == "left" else tb[0]) if tb else (g.left() if edge == "left" else g.right() + 1)
+            wx = int(clamp(near if edge == "left" else near - WIN_W, g.left(), g.right() - WIN_W + 1))
+            cyv = H - (cyb - wy) if self.flip else cyb - wy
+            gap = self.isz / 2 + 16
+            self.origin = QPointF(gap if edge == "left" else WIN_W - gap, cyv)
+            self.src = QPointF(loc["cx"] - wx, cyv)                 # items spring out of the button itself
+            self.tb_y = cyv + self.isz / 2 + 8
+            self.start = 0.0                                        # first icon level with the button
+        self.H = H
+        self.setGeometry(wx, int(wy), WIN_W, H)
         self.lift = 0.0
         self.cap = int(clamp((self.origin.y() - self.start - 60) // self.sp, 1, maxvis))
         self.cols = 1
@@ -153,13 +177,16 @@ class FanOverlay(QWidget):
         reach = self.cap * self.sp + 120
         self.R = max(2000 - 1500 * S["curve"], reach / 1.1)         # keep the arc under ~63 degrees
         ext = self.R * (1 - math.cos(reach / self.R))               # how far the top of the arc bends sideways
-        if self.origin.x() + ext + 50 <= WIN_W:
+        if edge in ("left", "right"):                               # bend and names point away from the bar
+            self.bend = self.label_side = 1 if edge == "left" else -1
+        elif self.origin.x() + ext + 50 <= WIN_W:
             self.bend = 1
         elif self.origin.x() - ext - 300 >= 0:
             self.bend = -1
         else:
             self.bend = 1
-        self.label_side = 1 if self.origin.x() < 300 else -1
+        if edge not in ("left", "right"):
+            self.label_side = 1 if self.origin.x() < 300 else -1
 
         self.query = self.applied = ""
         self.searchbar, self.kb = None, None
@@ -186,9 +213,11 @@ class FanOverlay(QWidget):
             left = int(max(0, min(xs) - 60 - (330 if self.label_side < 0 else 0)))
             right = int(min(WIN_W, max(xs) + 60 + (330 if self.label_side > 0 else 0)))
         top = int(max(0, ytop))
-        self.bounds = QRect(left, top, right - left, H - top)
-        fan = QRegion(QRect(left, top, right - left, int(self.tb_y) - top))
-        self.region = fan.united(QRegion(QRect(int(self.origin.x()) - 36, int(self.tb_y), 72, int(H - self.tb_y))))
+        self.bounds = self.vrect(QRect(left, top, right - left, H - top))
+        fan = QRegion(self.vrect(QRect(left, top, right - left, int(self.tb_y) - top)))
+        if edge in ("bottom", "top"):                               # the clicked button stays clickable (a second click closes)
+            fan = fan.united(QRegion(self.vrect(QRect(int(self.origin.x()) - 36, int(self.tb_y), 72, int(H - self.tb_y)))))
+        self.region = fan
         self.setMask(self.region)                                   # everything else stays click-through
         self.update()
 
@@ -410,6 +439,17 @@ class FanOverlay(QWidget):
         if self.res_on:
             timer_resolution(False); self.res_on = False
 
+    # ---- virtual (fan grows up from a bottom bar) <-> real window coordinates
+    def vy(self, y):
+        """Mirror a y for a fan that runs downwards; the same call maps both ways."""
+        return self.H - y if self.flip else y
+
+    def vrect(self, r):
+        """A virtual rect (QRect or QRectF) in real window coordinates."""
+        if not self.flip:
+            return r
+        return type(r)(r.x(), self.H - r.y() - r.height(), r.width(), r.height())
+
     # ---- layout: arc + push-apart magnification + edge fade
     def arc(self, s):
         th = s / self.R                                              # angle = arc length / radius
@@ -477,16 +517,24 @@ class FanOverlay(QWidget):
         for el, x, y in pos:
             el.slot = QPointF(x, y - lf)
         self.header.slot = QPointF(hx, hy - lf)
-        if self.dropbar is not None:                                # stacked above the header, spaced by the pills' real heights
-            gap = (self.header.lh + self.dropbar.lh) * 1.06 / 2 + 18
-            self.dropbar.slot = QPointF(self.header.slot.x(), self.header.slot.y() - gap)
-        if self.searchbar is not None:                              # the search pill sits on top of 'Open in Explorer'
-            base = self.dropbar if self.dropbar is not None else self.header
-            gap = (base.lh + self.searchbar.lh) * 1.06 / 2 + 18
-            self.searchbar.slot = QPointF(self.header.slot.x(), base.slot.y() - gap)
+        self._place_pills()
+
+    def _place_pills(self):
+        """Stack the drop and search pills above 'Open in Explorer' (spaced by their real heights), put 'back' beside it,
+        and keep them all inside the window (beside a side taskbar the arc starts right at the window's edge)."""
+        h = self.header
+        h.slot = QPointF(clamp(h.slot.x(), h.lw / 2 + 10, WIN_W - h.lw / 2 - 10), h.slot.y())
+        base = h
+        for el in (self.dropbar, self.searchbar):
+            if el is not None:
+                gap = (base.lh + el.lh) * 1.06 / 2 + 18
+                el.slot = QPointF(h.slot.x(), base.slot.y() - gap)
+                base = el
         if self.back is not None:
-            h = self.header
-            self.back.slot = QPointF(h.slot.x() - h.lw / 2 - self.back.lw / 2 - 12, h.slot.y())
+            x = h.slot.x() - h.lw / 2 - self.back.lw / 2 - 12
+            if x - self.back.lw / 2 < 10:                            # no room on the left: the other side
+                x = h.slot.x() + h.lw / 2 + self.back.lw / 2 + 12
+            self.back.slot = QPointF(x, h.slot.y())
 
     def layout_grid(self, idxs):
         """Grid view: rows fill from the taskbar upwards, left to right; scrolling moves whole rows."""
@@ -499,16 +547,7 @@ class FanOverlay(QWidget):
             el.slot = QPointF(self.gx0 + (i % c + 0.5) * cell, base - rf * cell)
         top = base - (min(math.ceil(len(self.entries) / c), rows) - 0.5) * cell
         self.header.slot = QPointF(self.gx0 + c * cell / 2, top - 22)
-        if self.dropbar is not None:
-            gap = (self.header.lh + self.dropbar.lh) * 1.06 / 2 + 18
-            self.dropbar.slot = QPointF(self.header.slot.x(), self.header.slot.y() - gap)
-        if self.searchbar is not None:
-            b = self.dropbar if self.dropbar is not None else self.header
-            gap = (b.lh + self.searchbar.lh) * 1.06 / 2 + 18
-            self.searchbar.slot = QPointF(self.header.slot.x(), b.slot.y() - gap)
-        if self.back is not None:
-            h = self.header
-            self.back.slot = QPointF(h.slot.x() - h.lw / 2 - self.back.lw / 2 - 12, h.slot.y())
+        self._place_pills()
 
     # ---- animation step (damped springs, dt-based so it stays smooth at any frame rate)
     def step(self):
@@ -552,7 +591,7 @@ class FanOverlay(QWidget):
             f = self.focus = float(hv.idx) if hv is not None and hv.kind == "item" else -99.0
             amp = S["magnify"] * (0.55 if carry else 1.0)
         elif self.is_open and self.mouse is not None:               # (while carrying: a gentler magnify, and nothing is pushed aside)
-            arg = clamp((self.origin.y() - self.start - self.mouse.y()) / self.R, -1.0, 1.0)
+            arg = clamp((self.origin.y() - self.start - self.vy(self.mouse.y())) / self.R, -1.0, 1.0)
             sm = self.R * math.asin(arg)
             f = self.focus = self.scroll + sm / self.sp
             xm = self.origin.x() + self.bend * self.R * (1 - math.cos(sm / self.R))
@@ -630,8 +669,8 @@ class FanOverlay(QWidget):
 
     # ---- geometry / hit testing
     def cur_pos(self, el):
-        return QPointF(self.origin.x() + el.x * (el.slot.x() - self.origin.x()),
-                       self.origin.y() + el.x * (el.slot.y() - self.origin.y()))
+        sx, sy = self.src.x(), self.src.y()
+        return QPointF(sx + el.x * (el.slot.x() - sx), self.vy(sy + el.x * (el.slot.y() - sy)))
 
     def rc(self, el):
         """rects(el), computed once per frame (painting, hit-testing and the dirty area all ask for it)."""
@@ -700,7 +739,11 @@ class FanOverlay(QWidget):
         The window itself is a big invisible box; this is the real footprint."""
         if self.header is None:
             return False
-        bb = QRectF(self.origin.x() - 44, self.tb_y - 10, 88, self.height() - self.tb_y + 10)     # the pinned button
+        if self.edge in ("left", "right"):                           # the pinned button (outside this window beside a side bar)
+            bb = QRectF(self.src.x() - 44, self.src.y() - 44, 88, 88)
+        else:
+            bb = QRectF(self.origin.x() - 44, self.tb_y - 10, 88, self.H - self.tb_y + 10)
+        bb = self.vrect(bb)
         fp = self.footprint()
         if fp is not None:
             bb = bb.united(fp)
@@ -894,7 +937,8 @@ class FanOverlay(QWidget):
         if not real:
             return False
         last, cur = len(ents) - 1, self.kb
-        step = {"up": self.cols, "down": -self.cols, "pgup": self.cap, "pgdn": -self.cap}.get(name)
+        away = -1 if self.flip else 1                                # 'up' moves away from the taskbar; a downward fan swaps them
+        step = {"up": away * self.cols, "down": -away * self.cols, "pgup": away * self.cap, "pgdn": -away * self.cap}.get(name)
         if name == "home":
             new = 0
         elif name == "end":
@@ -1291,7 +1335,7 @@ class FanOverlay(QWidget):
             d = (pd / self.cell if pd else e.angleDelta().y() / 120.0) * self.cols
         else:
             d = pd / self.sp if pd else e.angleDelta().y() / 120.0 * 1.6     # touchpads: pixels, wheels: ~1.6 items/notch
-        if S["natural"]:
+        if S["natural"] != self.flip:                               # a downward fan scrolls the other way
             d = -d
         if self.target < 0 or self.target > self.maxscroll:               # rubber-band resistance past the ends
             d *= 0.4

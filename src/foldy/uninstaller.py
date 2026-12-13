@@ -1,8 +1,10 @@
 """Uninstall confirmation (hold-to-confirm) and the clean-up steps."""
-import os, shutil, subprocess, time
+import os, re, shutil, subprocess, time
 from PyQt6.QtCore import QTimer, Qt
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QLabel, QPushButton, QVBoxLayout, QWidget
+from .iconstyle import STYLES_NAME
+from .render import SMART_FILE
 from .constants import APP, CTX_KEYS, DETACHED, INSTALL_DIR, INSTALL_EXE, NO_WINDOW, RUN_KEY, UNINSTALL_KEY
 from .settings import settings_file
 from .shortcuts import lnk_desc
@@ -45,6 +47,53 @@ class UninstallConfirm(QWidget):
         QTimer.singleShot(0, lambda: center_on_screen(self))
 
 
+_FOLDY_ICON = re.compile(r"^[0-9a-f]{10}.*\.ico$")                # shortcuts.make_icon: <folder_id><tag>.ico
+
+
+def is_foldy_lnk(path):
+    return (lnk_desc(path) or "").startswith("Foldy stack:")
+
+
+def remove_foldy_files(d, report=lambda *a: None):
+    """Delete only what Foldy made in the shortcuts folder `d`. The user may have moved it to e.g. the Desktop, so their
+    own shortcuts, icons and folders in there must survive. Folders are removed only once empty."""
+    if not os.path.isdir(d):
+        return
+    lnks = [f for f in os.listdir(d) if f.lower().endswith(".lnk")]
+    for k, f in enumerate(lnks):
+        p = os.path.join(d, f)
+        if is_foldy_lnk(p):
+            try:
+                os.remove(p)
+            except OSError:
+                pass
+        report((k + 1) / max(1, len(lnks)), "Deleting shortcuts…")
+    icons = os.path.join(d, "Icons")
+    for f in (os.listdir(icons) if os.path.isdir(icons) else []):
+        if _FOLDY_ICON.match(f.lower()) or f.lower() == STYLES_NAME:
+            try:
+                os.remove(os.path.join(icons, f))
+            except OSError:
+                pass
+    smart = os.path.join(d, "Smart")
+    for f in (os.listdir(smart) if os.path.isdir(smart) else []):
+        rule = os.path.join(smart, f, SMART_FILE)
+        if os.path.isfile(rule):
+            try:
+                os.remove(rule)
+            except OSError:
+                pass
+        try:
+            os.rmdir(os.path.join(smart, f))
+        except OSError:
+            pass
+    for p in (icons, smart, d):
+        try:
+            os.rmdir(p)                                            # only if nothing else is in there
+        except OSError:
+            pass
+
+
 def uninstall_steps():
     """Everything Foldy ever put on this PC. Each step is best-effort: one failure never blocks the rest."""
     st = {"pins": 0}
@@ -58,12 +107,9 @@ def uninstall_steps():
             files = [f for f in os.listdir(pinned_dir) if f.lower().endswith(".lnk")]
         except OSError:
             files = []
-        d = docs_path()
-        mine = {f.lower() for f in os.listdir(d) if f.lower().endswith(".lnk")} if os.path.isdir(d) else set()
         for k, f in enumerate(files):
             fp = os.path.join(pinned_dir, f)
-            desc = lnk_desc(fp)
-            if (desc is not None and desc.startswith("Foldy stack:")) or (desc is None and f.lower() in mine):
+            if is_foldy_lnk(fp):                                    # never a pin Foldy didn't make
                 try:
                     os.remove(fp)
                     st["pins"] += 1
@@ -72,20 +118,7 @@ def uninstall_steps():
             report((k + 1) / max(1, len(files)), f"Checking taskbar buttons… {k + 1}/{len(files)}")
 
     def shortcuts(report):
-        d = docs_path()
-        if os.path.isdir(d):
-            lnks = [f for f in os.listdir(d) if f.lower().endswith(".lnk")]
-            for k, f in enumerate(lnks):
-                try:
-                    os.remove(os.path.join(d, f))
-                except OSError:
-                    pass
-                report((k + 1) / max(1, len(lnks)), "Deleting shortcuts…")
-            shutil.rmtree(os.path.join(d, "Icons"), ignore_errors=True)
-            try:
-                os.rmdir(d)                                        # only if nothing else is in there
-            except OSError:
-                pass
+        remove_foldy_files(docs_path(), report)
         report(1.0)
 
     def registry(report):

@@ -3,7 +3,7 @@ import os, shutil, subprocess, sys, time
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QApplication, QFileIconProvider
 from . import render
-from .constants import APP, AUTHOR, CTX_KEYS, DETACHED, INSTALL_DIR, INSTALL_EXE, UNINSTALL_KEY, VERSION
+from .constants import APP, AUTHOR, CTX_KEYS, DETACHED, INSTALL_DIR, INSTALL_EXE, LEGACY_PIPE_PATH, PIPE_PATH, UNINSTALL_KEY, VERSION
 from .ipc import send_to_hub
 from .shortcuts import _new_link
 from .widgets import StepWindow
@@ -16,12 +16,13 @@ def installer_steps(src):
 
     def prepare(report):
         report(0.1, "Looking for a running copy…")
-        if send_to_hub({"cmd": "quit"}):                            # updating: ask the old version to close
-            for n in range(40):
-                time.sleep(0.12)
-                if not send_to_hub({"cmd": "noop"}):
-                    break
-                report(0.1 + 0.8 * n / 40, "Closing the old version…")
+        for path in (PIPE_PATH, LEGACY_PIPE_PATH):                  # versions up to 1.5.0 listen on the old, shared pipe name
+            if send_to_hub({"cmd": "quit"}, path=path):             # updating: ask the old version to close
+                for n in range(40):
+                    time.sleep(0.12)
+                    if not send_to_hub({"cmd": "noop"}, path=path):
+                        break
+                    report(0.1 + 0.8 * n / 40, "Closing the old version…")
 
     def copy(report):
         os.makedirs(INSTALL_DIR, exist_ok=True)

@@ -1,8 +1,8 @@
 """Constants shared by the whole app. Standard library only (safe to import without Qt)."""
-import os
+import os, re
 
 
-APP, VERSION = "Foldy", "1.5.0"
+APP, VERSION = "Foldy", "1.6.0"
 
 
 AUTHOR, GITHUB = "vinchezko", "https://github.com/vinchezko"
@@ -14,10 +14,13 @@ FEEDBACK_URL = "https://forms.gle/ZbeEqztrGYi3z2Wd8"   # Google Form: request a 
 REPO, ASSET_NAME = "vinchezko/Foldy", "Foldy.exe"       # where updates are published (a GitHub release with Foldy.exe attached)
 
 
-PIPE = "FoldyHub"
+PIPE = "FoldyHub-" + re.sub(r"[^\w.-]", "_", os.environ.get("USERNAME", ""))   # per user: pipe names are shared by every account on the PC
 
 
-PIPE_PATH = r"\\.\pipe\FoldyHub"
+PIPE_PATH = "\\\\.\\pipe\\" + PIPE
+
+
+LEGACY_PIPE_PATH = r"\\.\pipe\FoldyHub"     # used up to 1.5.0: an update still asks a running old version to quit through it
 
 
 INSTALL_DIR = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "Foldy")

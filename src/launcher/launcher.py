@@ -8,10 +8,11 @@ If files were dropped onto the button, Windows appends their paths to the argume
 Ctrl/Shift state at that moment) and the app moves or copies them into the folder instead of opening the fan."""
 import json
 import os
+import re
 import sys
 import time
 
-PIPE = r"\\.\pipe\FoldyHub"
+PIPE = "\\\\.\\pipe\\FoldyHub-" + re.sub(r"[^\w.-]", "_", os.environ.get("USERNAME", ""))   # must match foldy/constants.py
 
 
 def cursor():

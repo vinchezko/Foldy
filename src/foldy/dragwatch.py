@@ -11,7 +11,7 @@ import os, re, time
 from PyQt6.QtCore import QObject, QTimer
 from PyQt6.QtWidgets import QApplication
 from .settings import RUNTIME, log
-from .winutil import _BTN_CACHE, enum_taskbar_buttons, key_down, pick_button, taskbar_rect, uia_button_at
+from .winutil import _BTN_CACHE, bar_loc, enum_taskbar_buttons, key_down, pick_button, taskbar_rect, uia_button_at
 
 DWELL = 0.3                                       # seconds the pointer rests on the button before the fan opens
 _ID = re.compile(r"foldy\.([0-9a-f]{10})")
@@ -148,7 +148,7 @@ class DragWatch(QObject):
             self.fired = False                                      # the fan folded away (drag left it): allow it to open again
             self.t_on = None
         tb = taskbar_rect()
-        if not tb or tb[1] < 100 or self.origin[1] >= tb[1] - 4:    # no bottom taskbar, or the press began on the bar
+        if not tb or inside(tb[:4], self.origin, 4):                # no taskbar, or the press began on the bar (any edge)
             self.t_on = None
             if not self.said and abs(pt[0] - self.origin[0]) + abs(pt[1] - self.origin[1]) > 14:
                 self.said = True
@@ -162,7 +162,7 @@ class DragWatch(QObject):
         if not self.said and abs(pt[0] - self.origin[0]) + abs(pt[1] - self.origin[1]) > 14:
             self.said = True
             self.say(f"drag started at {self.origin}; stacks={len(ids)}; own={own}; taskbar={tb[:4]}")
-        if pt[1] < tb[1]:
+        if not inside(tb[:4], pt, 0):
             self.t_on = None
             return
         if not own and not drag_cursor():                           # selecting text / moving a window, not dragging a file
@@ -205,7 +205,7 @@ class DragWatch(QObject):
             l, t, r, b = rect
             dpr = QApplication.primaryScreen().devicePixelRatio()
             self.say(f"carried file is back on {base_of(folder)}: reopening its fan")
-            h.overlay.reopen_drag(folder, {"cx": (l + r) / 2 / dpr, "cy": (t + b) / 2 / dpr, "tb_top": tb[1] / dpr, "exact": True})
+            h.overlay.reopen_drag(folder, {"cx": (l + r) / 2 / dpr, "cy": (t + b) / 2 / dpr, "exact": True, **bar_loc(tb)})
             return
         if src is not None and os.path.normcase(os.path.dirname(os.path.abspath(src.path))) == os.path.normcase(os.path.abspath(folder)):
             if self.nlog < 60 and not getattr(self, "_same_said", False):
@@ -217,4 +217,4 @@ class DragWatch(QObject):
         if not (ov.is_open and ov.root == folder):
             l, t, r, b = rect
             dpr = QApplication.primaryScreen().devicePixelRatio()
-            ov.open_fan(folder, {"cx": (l + r) / 2 / dpr, "cy": (t + b) / 2 / dpr, "tb_top": tb[1] / dpr, "exact": True})
+            ov.open_fan(folder, {"cx": (l + r) / 2 / dpr, "cy": (t + b) / 2 / dpr, "exact": True, **bar_loc(tb)})

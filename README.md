@@ -16,8 +16,7 @@ Pin any folder. Click it. Its contents spring out above the button.</p>
   <a href="https://vinchezko.github.io/Foldy/">Website &amp; live demo</a>
 </p>
 
-<!-- TODO: replace with a 5–8 s GIF of a fan opening (docs/assets/demo.gif) -->
-<p align="center"><img src="docs/assets/preview.png" width="760" alt="Foldy fanning out a folder above its taskbar button"></p>
+<p align="center"><img src="docs/assets/demo.gif" width="760" alt="Clicking a pinned Foldy button: its folder's files spring out in an arc above the taskbar, grow under the pointer, and fold away"></p>
 
 ## Get started in 30 seconds
 
@@ -35,6 +34,7 @@ Free, open source, no telemetry. Windows 10 / 11 (64-bit).
 - **Type to filter**: just start typing in an open fan; `Enter` opens the top match.
 - **Smart stacks**: *Recent files*, *Newest downloads*, *Recent pictures*, or your own rule.
 - **Custom icons**: give each stack its own colour, texture and emoji.
+- **New in 1.6**: top and side taskbars. The fan opens downwards from a top taskbar, and as a column beside a left or right one.
 - **New in 1.5**: grid view (automatic for big folders), light theme, *Pin as Foldy stack* in Explorer's right-click menu, taskbars on every monitor, and a shortcuts folder you can move.
 
 <details>
@@ -43,7 +43,7 @@ Free, open source, no telemetry. Windows 10 / 11 (64-bit).
 - **Pin as many folders as you like.** Each becomes its own real taskbar button with its own coloured icon.
 - **Opens exactly above the right button.** For a mouse click, Foldy records the click itself and asks Windows (UI Automation) for that button's real
   rectangle, so it doesn't matter where the pointer goes afterwards. For **Win+1, Win+2…** (no click at all) it notes which number you pressed and finds that button by its identity, then by its position on the bar, so
-  the mouse can be anywhere. It reads the taskbar's real size too, so any display scale, taskbar size or auto-hide setup works and the fan never overlaps the taskbar.
+  the mouse can be anywhere. It reads the taskbar's real size too, so any display scale, taskbar size or auto-hide setup works and the fan never overlaps the taskbar. The taskbar can be at the bottom, at the top or on either side: the fan always opens away from it.
 - **Spring-physics animation**, staggered per item, timed per frame so it stays smooth at any refresh rate.
 - **Fisheye hover** that pushes neighbours apart, so icons never collide.
 - **Kinetic scrolling** for big folders: momentum, rubber-band at the ends, edge fades.
@@ -95,8 +95,8 @@ Windows 11 doesn't let any app pin by itself. Foldy opens the shortcuts folder w
 **How do I add a folder?**
 Right-click a folder in Explorer → **Pin as Foldy stack** (on Windows 11 it's under *Show more options*), or use the tray icon → *Add folder…*.
 
-**My taskbar is on a second monitor / on the side.**
-Bottom taskbars work on every monitor. Side and top taskbars (Windows 10 only) aren't supported yet.
+**My taskbar is on a second monitor / at the top / on the side.**
+All of these work. On a top taskbar the fan opens downwards; beside a left or right taskbar (Windows 10) it opens as a column next to the button.
 
 **Does it send any data?**
 No. The only network request is the update check to `api.github.com`, which you can switch off in Settings.

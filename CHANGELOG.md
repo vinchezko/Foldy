@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.6.0
+
+**New**
+- **Top and side taskbars.** Foldy works wherever the taskbar is. On a top taskbar the fan opens downwards; beside a left or right taskbar (Windows 10) it opens as a column next to the button, bending away from the bar with names on the far side. Arc and grid, fisheye, scrolling, the arrow keys, *Win+1…9*, dragging files onto a button and *Preview fan* all follow the taskbar's edge.
+
+**Fixed**
+- **Uninstall only removes Foldy's own files.** If the shortcuts folder had been moved somewhere shared (e.g. the Desktop), uninstalling deleted every shortcut in it and its whole `Icons` folder. It now removes only Foldy stack shortcuts, Foldy's icons and smart-stack rules, and taskbar pins Foldy made.
+- **Several Windows accounts on one PC.** Each account now gets its own pipe, so a second signed-in user's Foldy works instead of talking to the first user's copy. Updating from 1.5 still closes the running old version.
+- The "Cancel move" corner no longer sits on a top or left taskbar.
+
+**Under the hood**
+- Tests for uninstall and for taskbar-edge detection.
+- `packaging/make_demo_gif.py` renders the README's demo GIF.
+
 ## 1.5.0
 
 **New**

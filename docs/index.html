@@ -17,7 +17,7 @@
 <meta name="keywords" content="Windows taskbar, folder stacks, macOS stacks for Windows, taskbar folders, dock folders, Windows 11, Windows 10, open source">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"SoftwareApplication","name":"Foldy","operatingSystem":"Windows 10, Windows 11",
- "applicationCategory":"UtilitiesApplication","softwareVersion":"1.5.0","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},
+ "applicationCategory":"UtilitiesApplication","softwareVersion":"1.6.0","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},
  "description":"Pin any folder to the Windows taskbar. Click it and its contents fan out above the button, like macOS stacks.",
  "downloadUrl":"https://github.com/vinchezko/Foldy/releases/latest/download/Foldy.exe","license":"https://opensource.org/licenses/MIT"}
 </script>
@@ -105,7 +105,20 @@
     <p class="eyebrow reveal">What it does</p>
     <h2 class="reveal">A better way to reach the folders you use every day.</h2>
 
-    <div class="sub-head reveal"><span class="badge">New in 1.5</span><h3>A grid, a light theme, and every monitor.</h3></div>
+    <div class="sub-head reveal"><span class="badge">New in 1.6</span><h3>Your taskbar, on any edge.</h3></div>
+    <div class="spot">
+      <article class="spot-card reveal">
+        <div class="spot-copy"><h3>Top and side taskbars</h3><p>Foldy now works wherever your taskbar lives. On a top taskbar the fan opens downwards; beside a left or right taskbar it opens as a column next to the button, with names on the far side. Arc, grid, fisheye, scrolling, the arrow keys and dropping files all follow along.</p></div>
+        <div class="mini-keys" aria-hidden="true"><div class="keys"><kbd>Bottom</kbd><kbd>Top</kbd><kbd>Left</kbd><kbd>Right</kbd></div></div>
+      </article>
+      <article class="spot-card reveal">
+        <div class="spot-copy"><h3>Safer uninstall, shared PCs</h3><p>Uninstall now removes only Foldy's own shortcuts and icons, even if you moved the shortcuts folder somewhere like the Desktop. And when several people are signed in to one PC, each of them gets their own working Foldy.</p></div>
+        <div class="mini-keys" aria-hidden="true"><div class="keys"><span>Only Foldy's files</span><kbd>✓</kbd></div></div>
+      </article>
+    </div>
+
+    <details class="old-ver reveal">
+      <summary><span class="badge">New in 1.5</span><h3>A grid, a light theme, and every monitor.</h3></summary>
     <div class="spot">
       <article class="spot-card reveal">
         <div class="spot-copy"><h3>Grid view</h3><p>Small folders fan out as an arc; big ones open as tidy rows of icons above the button. That's <i>Layout → Auto</i>, and <i>Grid from</i> sets where it switches (16 items by default). Hover an icon to see its name; the wheel scrolls a row at a time.</p></div>
@@ -124,6 +137,7 @@
         <div class="mini-keys" aria-hidden="true"><div class="keys"><span>Shortcuts folder</span><kbd>Change…</kbd></div></div>
       </article>
     </div>
+    </details>
 
     <details class="old-ver reveal">
       <summary><span class="badge">New in 1.4</span><h3>Make every stack yours. And keep huge folders smooth.</h3></summary>
@@ -227,7 +241,7 @@
           <div class="win-head">
             <img src="assets/foldy.png" alt="" width="34" height="34">
             <div><b>Foldy</b><small>Fan stacks for your taskbar</small></div>
-            <span class="by">v1.5.0 · by <a href="https://github.com/vinchezko" data-owner>vinchezko</a></span>
+            <span class="by">v1.6.0 · by <a href="https://github.com/vinchezko" data-owner>vinchezko</a></span>
           </div>
           <div class="sliders" id="sliders"></div>
           <div class="opts">
@@ -334,7 +348,7 @@
     <details class="faq-all reveal" open>
       <summary>Frequently asked questions <span class="cnt">12</span></summary>
       <div class="faq">
-      <details><summary>What does it need?</summary><p>Windows 10 or 11 (64-bit) with the taskbar at the bottom of the screen, on any monitor. Normal and auto-hide taskbars both work, at any display scale. Side and top taskbars (Windows 10 only) aren't supported yet.</p></details>
+      <details><summary>What does it need?</summary><p>Windows 10 or 11 (64-bit). The taskbar can be on any monitor and on any edge (bottom, or top, left and right on Windows 10). Normal and auto-hide taskbars both work, at any display scale.</p></details>
       <details><summary>Does it send anything over the internet?</summary><p>No data about you, ever: no telemetry and no account. The only connection is the update check to GitHub (at start-up and every 6 hours), which you can switch off in Settings.</p></details>
       <details><summary>The folder didn't pin to the taskbar. What now?</summary><p>Windows 11 doesn't let any app pin by itself. Foldy opens the shortcuts folder with the new shortcut selected: right-click it → <b>Show more options</b> → <b>Pin to taskbar</b>, or drag it onto the taskbar.</p></details>
       <details><summary>How do I add a folder?</summary><p>Right-click a folder in Explorer → <b>Pin as Foldy stack</b> (on Windows 11 it's under <i>Show more options</i>), or use the tray icon → <b>Add folder…</b>, or Settings → Stacks.</p></details>

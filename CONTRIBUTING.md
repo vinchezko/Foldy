@@ -68,7 +68,7 @@ docs/                   the website (GitHub Pages)
 ## How it works
 
 * Each pinned shortcut carries its own AppUserModelID, so Windows treats every folder as a separate taskbar button.
-* A click runs `fsl.exe`, which hands the click to the resident app over a named pipe. The app has been recording where the mouse button was released (a lightweight 250 Hz sampler that only runs fast while the pointer is near the bottom of the screen), then asks UI Automation for the exact button and the taskbar's real size.
+* A click runs `fsl.exe`, which hands the click to the resident app over a named pipe. The app has been recording where the mouse button was released (a lightweight 250 Hz sampler that only runs fast while the pointer is near an edge of the screen, where taskbars live), then asks UI Automation for the exact button and the taskbar's real size.
 * Dropping files on a pinned button: Windows launches the shortcut's target with the dropped paths appended to its arguments. `fsl.exe` forwards them (plus the Ctrl/Shift state at that moment) to the resident app, which moves or copies them with the shell's file operation instead of opening the fan. Dropping onto taskbar buttons needs a Windows build that supports it (Windows 10, and Windows 11 22H2 with recent updates or newer).
 * Dragging out of the fan is a normal OLE file drag (`QDrag` with the file's URL), so any app that accepts dropped files accepts it.
 * The fan is a small click-through overlay window: it never takes focus, and clicks pass through to everything except the fan.

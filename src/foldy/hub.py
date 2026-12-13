@@ -13,7 +13,7 @@ from .settings import RUNTIME, S, load_settings, log, save_settings, settings_fi
 from .styles import themed
 from .shortcuts import (folder_id, icons_dir, lnk_desc, make_icon, make_shortcut, migrate_shortcut, move_shortcut_folder,
                         pick_folder, pin_to_taskbar, purge_icons, set_link_icon, stack_style, warm_imports)
-from .winutil import (_BTN_CACHE, asset, bring_to_front, data_dir, default_shortcuts_dir, docs_path, enum_taskbar_buttons, key_down, locate_button,
+from .winutil import (_BTN_CACHE, asset, bar_loc, bring_to_front, data_dir, default_shortcuts_dir, docs_path, enum_taskbar_buttons, key_down, locate_button,
                       open_path, pick_button, pinned_dir, set_autostart, start_click_tracker, taskbar_rect)
 
 
@@ -187,10 +187,10 @@ class Hub:
             if not self._stacks or self.overlay.is_open or self.drop_fan.is_open or key_down(0x01):
                 return
             tb = taskbar_rect()
-            if not tb or tb[1] < 100:
+            if not tb:
                 if not getattr(self, "_seed_warned", False):
                     self._seed_warned = True
-                    log(f"seed: no bottom taskbar found ({tb})")
+                    log("seed: no taskbar found")
                 return
             buttons = enum_taskbar_buttons(tb)
             if not buttons:
@@ -278,11 +278,14 @@ class Hub:
 
     def preview(self):
         folder = os.path.join(os.path.expanduser("~"), "Documents")
-        cx = QApplication.primaryScreen().geometry().center().x()
+        loc = bar_loc()
+        tb = loc.get("tb")
+        side = loc.get("edge") in ("left", "right") and tb
+        cx = (tb[0] + tb[2]) / 2 if side else QApplication.primaryScreen().geometry().center().x()
         if self.overlay.is_open:
             self.overlay.close_fan()
         else:
-            self.overlay.open_fan(folder, {"cx": cx, "cy": None, "tb_top": None, "exact": False})
+            self.overlay.open_fan(folder, {"cx": cx, "cy": None, "exact": False, **loc})
 
     # ---- speed: pre-load icons/labels for every pinned stack, and move old shortcuts onto the fast launcher
     def _scan_stacks(self):
